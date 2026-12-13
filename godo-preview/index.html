@@ -857,9 +857,9 @@
     .faq summary{padding:16px 18px;font-size:14.5px;}
     .faq-a{padding:0 18px 18px 18px;}
     footer{padding-bottom:96px;}
-    .mobile-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:120;gap:8px;padding:10px 12px;
+    .mobile-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:120;padding:9px 10px;
       background:rgba(23,19,16,.96);backdrop-filter:blur(8px);border-top:1px solid rgba(255,255,255,.12);}
-    .mobile-bar .btn{flex:1;justify-content:center;}
+    .mobile-bar .btn{width:100%;min-width:0;justify-content:center;padding:12px 6px;font-size:13.5px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;}
     .mobile-bar .btn-line{background:transparent;color:#F3EAE0;border-color:rgba(255,255,255,.24);display:inline-flex;}
   }
   @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto;} .btn{transition:none;}}
@@ -1306,6 +1306,7 @@
 
 <div class="mobile-bar">
   <a class="btn btn-primary" href="https://booking.naver.com/booking/6/bizes/1135670" target="_blank" rel="noopener noreferrer">네이버 예약</a>
+  <button type="button" class="btn btn-line btn-catch" onclick="alert('캐치테이블 온라인 웨이팅 링크는 매장 확인 후 연결 예정입니다.');">캐치테이블</button>
   <a class="btn btn-line" href="tel:050714691256">전화</a>
 </div>
 
