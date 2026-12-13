@@ -667,6 +667,12 @@
   figure figcaption{font-size:12px;color:var(--muted);margin-top:8px;}
   .shot{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#eee;}
   .shot img{width:100%;}
+  /* 외관 사진 2장 크로스페이드 (전경 ↔ 정면) — 프레임 고정, CLS 없음 */
+  .shot.xfade{position:relative;aspect-ratio:1200/900;}
+  .shot.xfade img{display:block;width:100%;height:100%;object-fit:cover;}
+  .shot.xfade img.xf-top{position:absolute;inset:0;opacity:0;transition:opacity 1.2s ease-in-out;}
+  .shot.xfade.is-alt img.xf-top{opacity:1;}
+  @media (prefers-reduced-motion: reduce){.shot.xfade img.xf-top{transition:none;}}
 
   .steps{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 30px;padding:0;list-style:none;counter-reset:s;}
   .steps li{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;}
@@ -1209,8 +1215,11 @@
 
       <div class="visit-photos">
         <figure>
-          <div class="shot"><img src="./images/godo-storefront.jpg" alt="연서로 큰길가에 있는 고도 은평본점 빨간 벽돌 건물 정면 외관, 고도 간판과 1층 정문" width="1200" height="900" loading="lazy" /></div>
-          <figcaption>연서로 큰길가 빨간 벽돌 건물 · 1층 정문 (사진: 매장 등록 사진)</figcaption>
+          <div class="shot xfade" id="storefront-fade">
+            <img src="./images/godo-storefront.jpg" alt="연서로 큰길가에서 바라본 고도 은평본점 빨간 벽돌 건물 전경, 고도 간판과 1층 정문" width="1200" height="900" loading="lazy" />
+            <img class="xf-top" src="./images/godo-storefront-2.jpg" alt="고도 은평본점 1층 정문 가까이에서 본 빨간 벽돌 외관과 숙성돼지고기 표찰" width="1200" height="900" loading="lazy" aria-hidden="true" />
+          </div>
+          <figcaption>연서로 큰길가 빨간 벽돌 건물 · 정면 외관과 1층 정문 (사진: 매장 등록 사진)</figcaption>
         </figure>
         <figure>
           <div class="shot"><img src="./images/godo-route-walk.jpg" alt="응암역 2번 출구에서 고도 은평본점까지 도보 안내 4단계" width="1200" height="1005" loading="lazy" /></div>
@@ -1337,6 +1346,25 @@
   })();
 </script>
 
+<script id="storefront-fade-script">
+  /* [storefront-fade] 외관 사진 2장을 3.8초 간격으로 크로스페이드 (모션 최소화 설정 시 정지) */
+  (function () {
+    "use strict";
+    var frame = document.getElementById("storefront-fade");
+    if (!frame) { return; }
+    var imgs = frame.querySelectorAll("img");
+    if (imgs.length < 2) { return; }
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { return; }
+    var alt = false;
+    function set(on) {
+      alt = on;
+      frame.classList.toggle("is-alt", on);
+      imgs[0].setAttribute("aria-hidden", on ? "true" : "false");
+      imgs[1].setAttribute("aria-hidden", on ? "false" : "true");
+    }
+    window.setInterval(function () { set(!alt); }, 3800);
+  })();
+</script>
 <script id="copy-protect-script">
   /* [copy-protect] 우클릭·드래그·복사·개발자도구 단축키 차단 (INPUT/TEXTAREA/SELECT 내부는 예외, 링크·전화 버튼은 정상 동작) */
   (function () {
