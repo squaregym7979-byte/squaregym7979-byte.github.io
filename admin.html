@@ -176,6 +176,20 @@
 
       <div class="bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200 space-y-3">
         <div class="font-extrabold text-slate-800">4종 자료 첨부 & 비식별 가림 (동의 항목만 체크)</div>
+        <div class="rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-sky-900">📷 사진 여러 장 한 번에 올리기 (AI 자동 분류)</div>
+              <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">동의서·인바디·식단·운동 사진을 함께 올리면 AI가 칸을 나눠 담고, 얼굴 모자이크(칸에서 개별 해제 가능)와 인바디 상단 가림까지 자동 적용합니다.</p>
+            </div>
+            <label class="cursor-pointer shrink-0 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold text-center">
+              📷 사진 여러 장 선택
+              <input type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
+            </label>
+          </div>
+          <p id="batch-status" class="hidden text-[11px] font-bold"></p>
+          <ul id="batch-list" class="hidden space-y-0.5 text-[11px] text-slate-600"></ul>
+        </div>
         <div id="upload-slots" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
         <div>
           <label class="block font-semibold text-slate-600 mb-1">운동 일지 코칭 메모</label>
@@ -320,6 +334,11 @@
     })();
     const FORBIDDEN = ["최대","최고","가장","100%","무조건","유일","완치","치료","시술","처방","기적"];
     const formMedia = { inbody: null, diet: null, photo: null, log: null };
+    // 자동 얼굴 모자이크·편집을 위해 원본(마스킹 전) 이미지를 칸별로 보관합니다.
+    const mediaSource = { inbody: null, diet: null, photo: null, log: null };
+    const SLOT_TEXT = { inbody: "인바디", diet: "식단", photo: "운동 사진", log: "운동 일지" };
+    // 칸별 공개 동의(체크박스) 상태 — 칸을 다시 그려도 값이 유지됩니다.
+    const slotConsent = { inbody: true, diet: true, photo: true, log: true };
     const SLOT_LABELS = {
       inbody: "📊 인바디 결과지",
       diet: "🍽️ 식단 인증 사진",
@@ -353,16 +372,16 @@
         <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
           <div class="flex items-center justify-between">
             <span class="font-extrabold text-slate-800">${SLOT_LABELS[item.k]}</span>
-            <label class="flex items-center gap-1 text-[11px] font-bold text-slate-600"><input type="checkbox" id="${item.cid}" checked /> 공개 동의</label>
+            <label class="flex items-center gap-1 text-[11px] font-bold text-slate-600"><input type="checkbox" id="${item.cid}" ${slotConsent[item.k] ? "checked" : ""} onchange="slotConsent['${item.k}']=this.checked" /> 공개 동의</label>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <label class="cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] text-[11px] font-bold">
               📷 사진 선택
               <input type="file" accept="image/*" class="hidden" onchange="handleSlotUpload(event,'${item.k}')" />
             </label>
-            ${formMedia[item.k] ? `<button type="button" onclick="openMask('${item.k}', formMedia['${item.k}'])" class="px-2 py-1 rounded bg-[#0F172A] text-white text-[10px] font-bold">✏️ 편집</button><button type="button" onclick="formMedia['${item.k}']=null;renderSlots()" class="px-2 py-1 rounded border border-red-200 text-red-600 text-[10px] font-bold">삭제</button>` : ""}
+            ${formMedia[item.k] ? `<button type="button" onclick="openMask('${item.k}', mediaSource['${item.k}'] || formMedia['${item.k}'])" class="px-2 py-1 rounded bg-[#0F172A] text-white text-[10px] font-bold">✏️ 편집</button><button type="button" onclick="formMedia['${item.k}']=null;mediaSource['${item.k}']=null;renderSlots()" class="px-2 py-1 rounded border border-red-200 text-red-600 text-[10px] font-bold">삭제</button>` : ""}
           </div>
-          ${formMedia[item.k] ? `<img src="${formMedia[item.k]}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" />` : ""}
+          ${formMedia[item.k] ? `<div class="flex items-center gap-2 flex-wrap"><img src="${formMedia[item.k]}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" /><select onchange="moveSlot('${item.k}', this.value); this.value=''" class="text-[10px] font-bold border border-slate-300 rounded-lg px-1.5 py-1 bg-white text-slate-700" aria-label="${SLOT_LABELS[item.k]} 사진을 다른 칸으로 이동"><option value="">칸 이동…</option>${keys.filter(o => o.k !== item.k).map(o => `<option value="${o.k}">→ ${SLOT_LABELS[o.k]}</option>`).join("")}</select></div>` : ""}
         </div>
       `).join("");
     }
@@ -381,16 +400,8 @@
           const json = await res.json();
           if (!json.ok) { alert("AI 인식 오류: " + (json.error || "")); return; }
           const p = json.parsed || {};
-          if (p.member_label) document.getElementById("af-member").value = p.member_label;
-          if (p.member_type) document.getElementById("af-type").value = p.member_type;
-          if (p.category) document.getElementById("af-cat").value = p.category;
-          if (p.status) document.getElementById("af-status").value = p.status;
-          if (p.headline) document.getElementById("af-headline").value = p.headline;
-          if (p.q1) document.getElementById("af-q1").value = p.q1;
-          if (p.q2) document.getElementById("af-q2").value = p.q2;
-          if (p.q3) document.getElementById("af-q3").value = p.q3;
-          if (Array.isArray(p.metrics)) document.getElementById("af-metrics").value = p.metrics.join(", ");
-          if (typeof p.discount_provided === "boolean") document.getElementById("af-discount").checked = p.discount_provided;
+          const filled = applyParsedConsent(p);
+          if (!filled) { alert("AI가 채울 항목을 찾지 못했습니다. 직접 입력해 주세요."); return; }
           alert("AI가 동의서 내용을 채웠습니다! 확인 후 저장해 주세요.");
         } catch (err) {
           alert("통신 중 오류가 발생했습니다.");
@@ -419,9 +430,173 @@
       const file = evt.target.files && evt.target.files[0];
       if (!file) return;
       const r = new FileReader();
-      r.onload = (ev) => openMask(k, ev.target.result);
+      r.onload = (ev) => { mediaSource[k] = ev.target.result; openMask(k, ev.target.result); };
       r.readAsDataURL(file);
       evt.target.value = "";
+    }
+
+    // ── 사진 여러 장 일괄 업로드 → AI 자동 분류 · 자동 배치 · 자동 모자이크 ──
+    let batchRunning = false;
+    function readFileAsDataUrl(file) {
+      return new Promise(function(resolve, reject) {
+        const r = new FileReader();
+        r.onload = function(e) { resolve(e.target.result); };
+        r.onerror = function() { reject(new Error("파일을 읽지 못했습니다.")); };
+        r.readAsDataURL(file);
+      });
+    }
+    function setBatchStatus(text, kind) {
+      const t = document.getElementById("batch-status");
+      if (!t) return;
+      if (!text) { t.textContent = ""; t.className = "hidden text-[11px] font-bold"; return; }
+      t.textContent = text;
+      t.className = "text-[11px] font-bold leading-relaxed " +
+        (kind === "warn" ? "text-amber-700" : kind === "ok" ? "text-emerald-700" : "text-sky-700");
+    }
+    function renderBatchLines(lines) {
+      const ul = document.getElementById("batch-list");
+      if (!ul) return;
+      if (!lines.length) { ul.innerHTML = ""; ul.className = "hidden"; return; }
+      ul.className = "space-y-0.5 text-[11px] text-slate-600";
+      const mark = { placed: "✅", consent: "📝", skip: "⏭️", error: "⚠️", wait: "⌛" };
+      ul.innerHTML = lines.map(function(l) {
+        return "<li>" + (mark[l.result] || "⌛") + " " + l.name + " — " + (l.detail || "처리 중…") + "</li>";
+      }).join("");
+    }
+    async function handleBatchUpload(evt) {
+      const input = evt.target;
+      const files = Array.prototype.slice.call(input.files || []);
+      input.value = "";
+      if (!files.length) return;
+      if (batchRunning) { setBatchStatus("앞선 업로드를 처리 중입니다. 끝난 뒤 다시 시도해 주세요.", "warn"); return; }
+      batchRunning = true;
+      const lines = files.map(function(f) { return { name: f.name || "사진", result: "wait", detail: "대기" }; });
+      renderBatchLines(lines);
+      for (let i = 0; i < files.length; i++) {
+        setBatchStatus("사진 " + files.length + "장을 분석하는 중… (" + (i + 1) + "/" + files.length + ")", "info");
+        try {
+          const r = await processBatchFile(files[i]);
+          lines[i].result = r.result;
+          lines[i].detail = r.detail;
+        } catch (e) {
+          lines[i].result = "error";
+          lines[i].detail = (e && e.message) || "처리 실패";
+        }
+        renderBatchLines(lines);
+      }
+      const placed = lines.filter(function(l) { return l.result === "placed"; }).length;
+      const consent = lines.filter(function(l) { return l.result === "consent"; }).length;
+      const skipped = lines.filter(function(l) { return l.result !== "placed" && l.result !== "consent"; }).length;
+      setBatchStatus("사진 " + files.length + "장 처리 완료 — 칸 배치 " + placed + "장" +
+        (consent ? " · 동의서 " + consent + "장 자동 기입" : "") +
+        (skipped ? " · " + skipped + "장 확인 필요" : "") + ". 아래 칸에서 확인하고 필요하면 다른 칸으로 옮겨 주세요.",
+        skipped ? "warn" : "ok");
+      batchRunning = false;
+      renderSlots();
+    }
+    async function processBatchFile(file) {
+      const dataUrl = await readFileAsDataUrl(file);
+      const mime = file.type || "image/jpeg";
+      // 1) AI 자동 분류 (Code.gs classify_image)
+      let cls = null;
+      if (cfg.API_URL) {
+        try {
+          const res = await fetch(cfg.API_URL, {
+            method: "POST",
+            body: JSON.stringify({ action: "classify_image", imageBase64: dataUrl, mimeType: mime })
+          });
+          const json = await res.json();
+          if (json && json.ok && json.type) cls = json;
+        } catch (e) { cls = null; }
+      }
+      // 2) 동의서·후기지로 분류되면 사진은 칸에 넣지 않고 후기 항목·동의 체크를 자동 기입
+      if (cls && cls.type === "consent") {
+        const n = applyParsedConsent(cls.parsed || {});
+        return { result: "consent", detail: n ? ("동의서로 인식 → 후기 항목 " + n + "개 자동 기입") : "동의서로 인식 (자동 기입할 항목 없음)" };
+      }
+      // 3) 칸 배치 (분류 실패 시 빈 칸 순서대로 비포·애프터를 우선 사용)
+      const order = cls ? [cls.type] : ["photo", "diet", "log", "inbody"];
+      let target = null;
+      for (let i = 0; i < order.length; i++) { if (formMedia[order[i]]) continue; target = order[i]; break; }
+      if (!target) return { result: "skip", detail: "모든 칸이 이미 차 있어 건너뛰었습니다" };
+      const masked = await autoMaskForSlot(dataUrl, target);
+      mediaSource[target] = dataUrl;
+      formMedia[target] = masked.dataUrl;
+      renderSlots();
+      const why = cls ? (SLOT_TEXT[target] + " 칸") : ("자동 분류 실패 → " + SLOT_TEXT[target] + " 칸(확인 필요)");
+      const faceTxt = masked.faces.length ? ("얼굴 " + masked.faces.length + "곳 모자이크") : "모자이크(얼굴 미탐지)";
+      return { result: "placed", detail: why + " · " + faceTxt + (target === "inbody" ? " · 상단 가림" : "") };
+    }
+    // 칸에 담을 때 자동 모자이크: 얼굴 탐지 → 모자이크, 인바디는 상단 가림까지 (편집 화면에서는 개별 해제 가능)
+    async function autoMaskForSlot(dataUrl, slotKey) {
+      const img = await new Promise(function(resolve, reject) {
+        const im = new Image();
+        im.onload = function() { resolve(im); };
+        im.onerror = function() { reject(new Error("이미지를 열지 못했습니다.")); };
+        im.src = dataUrl;
+      });
+      const scale = img.width > 800 ? 800 / img.width : 1;
+      const W = Math.max(1, Math.round(img.width * scale));
+      const H = Math.max(1, Math.round(img.height * scale));
+      const base = newCanvas(W, H);
+      base.getContext("2d").drawImage(img, 0, 0, W, H);
+      const out = newCanvas(W, H);
+      const ctx = out.getContext("2d");
+      ctx.drawImage(base, 0, 0);
+      let faces = [];
+      const api = window.SG_FACE;
+      if (api) {
+        let boxes = null;
+        try { boxes = await api.detect(base); } catch (e) { boxes = null; }
+        if (boxes) faces = normalizeFaces(boxes, W, H);
+      }
+      faces.forEach(function(f) { mosaicOnto(ctx, base, f.x, f.y, f.w, f.h); });
+      if (slotKey === "inbody") paintInbodyHeader(ctx, W, H);
+      return { dataUrl: out.toDataURL("image/jpeg", 0.85), faces: faces };
+    }
+    // 동의서·후기지 → 입력칸·동의 체크 자동 기입 (채운 항목 수 반환)
+    function applyParsedConsent(p) {
+      p = p || {};
+      let n = 0;
+      function setVal(id, v) {
+        const el = document.getElementById(id);
+        if (!el || v === undefined || v === null || v === "") return;
+        el.value = v; n++;
+      }
+      setVal("af-member", p.member_label);
+      setVal("af-type", p.member_type);
+      setVal("af-cat", p.category);
+      setVal("af-status", p.status);
+      setVal("af-headline", p.headline);
+      setVal("af-q1", p.q1);
+      setVal("af-q2", p.q2);
+      setVal("af-q3", p.q3);
+      if (Array.isArray(p.metrics) && p.metrics.filter(Boolean).length) setVal("af-metrics", p.metrics.filter(Boolean).join(", "));
+      [["af-discount", p.discount_provided], ["af-consent-review", p.consent_review]
+      ].forEach(function(pair) {
+        const el = document.getElementById(pair[0]);
+        if (el && typeof pair[1] === "boolean") { el.checked = pair[1]; n++; }
+      });
+      [["inbody", p.consent_inbody], ["diet", p.consent_diet], ["photo", p.consent_photo]].forEach(function(pair) {
+        if (typeof pair[1] !== "boolean") return;
+        slotConsent[pair[0]] = pair[1];
+        const el = document.getElementById("af-c-" + pair[0]);
+        if (el) el.checked = pair[1];
+        n++;
+      });
+      renderSlots();
+      return n;
+    }
+    // 칸 이동(교체 포함) — 오분류 사진을 다른 칸으로 옮길 때 사용
+    function moveSlot(from, to) {
+      if (!from || !to || from === to || !formMedia[from]) return;
+      if (formMedia[to] && !confirm(SLOT_TEXT[to] + " 칸에 이미 사진이 있습니다. 바꿀 까요?")) return;
+      formMedia[to] = formMedia[from];
+      mediaSource[to] = mediaSource[from];
+      formMedia[from] = null;
+      mediaSource[from] = null;
+      renderSlots();
+      setBatchStatus(SLOT_TEXT[from] + " → " + SLOT_TEXT[to] + " 칸으로 옮겼습니다.", "ok");
     }
 
     function openMask(k, dataUrl) {
@@ -476,8 +651,9 @@
     }
 
     // 탐지 박스를 캔버스 좌표로 정리(여유 여백 포함, 경계 클램프)
-    function normalizeFaces(boxes) {
-      const W = ed.base.width, H = ed.base.height;
+    function normalizeFaces(boxes, W, H) {
+      if (!W || !H) { W = ed.base ? ed.base.width : 0; H = ed.base ? ed.base.height : 0; }
+      if (!W || !H) return [];
       const out = [];
       (boxes || []).forEach(function(b) {
         if (!b) return;
@@ -497,9 +673,10 @@
     }
 
     // 원본(base)에서 픽셀을 뽑아 모자이크(블록 평균)로 그립니다 — 여러 번 적용해도 뭉개지지 않음
-    function mosaicRegion(ctx, x, y, w, h) {
-      if (!ed.base || w <= 0 || h <= 0) return;
-      const bc = ed.base.getContext("2d");
+    function mosaicRegion(ctx, x, y, w, h) { mosaicOnto(ctx, ed.base, x, y, w, h); }
+    function mosaicOnto(ctx, base, x, y, w, h) {
+      if (!base || w <= 0 || h <= 0) return;
+      const bc = base.getContext("2d");
       const blk = Math.max(5, Math.round(Math.min(w, h) / 8));
       let d;
       try { d = bc.getImageData(x, y, w, h).data; } catch (e) { return; }
@@ -694,12 +871,15 @@
       if (!ed.base || !ed.manual) return;
       saveHist();
       const c = document.getElementById("mask-canvas");
-      const mc = ed.manual.getContext("2d");
-      const h = Math.round(c.height * 0.14);
-      mc.fillStyle = "#0F172A"; mc.fillRect(0, 0, c.width, h);
-      mc.fillStyle = "#FBBF24"; mc.font = "bold " + Math.max(12, Math.round(h * 0.35)) + "px sans-serif";
-      mc.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
+      paintInbodyHeader(ed.manual.getContext("2d"), c.width, c.height);
       renderMask();
+    }
+    // 인바디 결과지 상단(이름·회원번호 영역) 가림
+    function paintInbodyHeader(ctx, W, H) {
+      const h = Math.round(H * 0.14);
+      ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, W, h);
+      ctx.fillStyle = "#FBBF24"; ctx.font = "bold " + Math.max(12, Math.round(h * 0.35)) + "px sans-serif";
+      ctx.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
     }
 
     // 가이드 테두리 없이 모자이크만 합성한 결과 (main 캔버스에는 guide가 그려지지 않음)
@@ -764,10 +944,10 @@
           metrics: document.getElementById("af-metrics").value.split(",").map(s => s.trim()).filter(Boolean),
           headline, q1, q2, q3, log_note: logNote,
           consent_review: document.getElementById("af-consent-review").checked,
-          consent_inbody: document.getElementById("af-c-inbody").checked,
-          consent_diet: document.getElementById("af-c-diet").checked,
-          consent_photo: document.getElementById("af-c-photo").checked,
-          consent_log: document.getElementById("af-c-log").checked,
+          consent_inbody: slotConsent.inbody,
+          consent_diet: slotConsent.diet,
+          consent_photo: slotConsent.photo,
+          consent_log: slotConsent.log,
           discount_provided: document.getElementById("af-discount").checked,
           inbody_img: formMedia.inbody || "",
           diet_img: formMedia.diet || "",
