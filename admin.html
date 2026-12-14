@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>스퀘어짐 전 지점 통합 후기·자료 등록 관리자</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <style>
+    body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #F8FAFC; color: #0F172A; }
+    .amber-pill { background: #FFF7ED; color: #D97706; border: 1px solid #FDE68A; }
+  </style>
+  <script src="./config.js"></script>
+</head>
+<body class="min-h-screen py-8 px-4 break-keep">
+  <!-- 모자이크/가림 편집기 모달 -->
+  <div id="mask-modal" class="fixed inset-0 bg-slate-950/80 hidden items-center justify-center p-4 z-50" onclick="closeMaskModal()">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-3" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+        <div>
+          <p class="text-[11px] font-bold text-[#D97706]">개인정보 비식별 가림 에디터 (원본 대신 가려진 이미지만 저장)</p>
+          <h3 id="mm-title" class="text-sm font-extrabold text-slate-900">사진 가리기</h3>
+        </div>
+        <button type="button" onclick="closeMaskModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" id="tool-mosaic" onclick="setMaskTool('mosaic')" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-bold">🟨 모자이크 브러시</button>
+        <button type="button" id="tool-box" onclick="setMaskTool('box')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-bold">⬛ 블랙 가림 브러시</button>
+        <button type="button" onclick="autoMaskInbodyHeader()" class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold">🛡️ 인바디 상단 자동 가림</button>
+        <button type="button" onclick="undoMask()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">↩️ 되돌리기</button>
+        <button type="button" onclick="resetMaskCanvas()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">초기화</button>
+      </div>
+      <div class="bg-slate-900 rounded-xl p-2 flex justify-center overflow-hidden">
+        <canvas id="mask-canvas" class="max-w-full max-h-[55vh] rounded-lg cursor-crosshair touch-none"></canvas>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-500">마우스·손가락으로 이름, 회원번호, 얼굴을 문질러 주세요.</span>
+        <button type="button" onclick="saveMaskedImage()" class="px-4 py-2 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="max-w-3xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+      <div>
+        <span class="inline-block px-2.5 py-0.5 rounded-full amber-pill text-[11px] font-extrabold mb-1">4개 지점 통합 관리자 등록 페이지</span>
+        <h1 class="text-xl font-extrabold text-slate-900">동의서 기반 회원 후기 · 식단 · 인바디 등록</h1>
+      </div>
+      <div id="api-badge" class="text-[11px] font-bold px-3 py-1 rounded-full"></div>
+    </div>
+
+    <!-- 사진 1장 AI 자동 채우기 -->
+    <div class="rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFF7ED] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="text-xs font-extrabold text-[#D97706]">✨ 사진 1장으로 칸 자동 채우기 (Gemini AI 연동)</div>
+        <p class="text-[11px] text-slate-600 mt-0.5">동의서·후기지 사진을 올리면 아래 입력칸을 AI가 자동으로 채워줍니다.</p>
+      </div>
+      <label class="cursor-pointer shrink-0 px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-bold text-center">
+        📄 동의서 사진 올리기
+        <input type="file" accept="image/*" class="hidden" onchange="analyzeConsentPhoto(event)" />
+      </label>
+    </div>
+
+    <form id="admin-form" class="space-y-4 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">지점 선택</label>
+          <select id="af-branch" onchange="refreshTrainers()" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white font-semibold">
+            <option value="dangsan">스퀘어짐 당산점</option>
+            <option value="yangcheon">스퀘어짐 양천향교점</option>
+            <option value="jeungsan">스퀘어짐 증산점</option>
+            <option value="gajwa">스퀘어짐 가좌점</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">담당 트레이너</label>
+          <select id="af-trainer" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white font-semibold"></select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">회원 비식별 표기 (성씨 제외)</label>
+          <input id="af-member" type="text" placeholder="예: 30대 사무직 직장인 회원님" value="30대 직장인 회원님" class="w-full border border-slate-300 rounded-xl px-3 py-2.5" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">회원 구분</label>
+          <select id="af-type" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
+            <option value="스타터 PT (1~2개월)">① 스타터 PT (1~2개월)</option>
+            <option value="6개월 이상 장기 PT">② 6개월 이상 장기 PT</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">목적 분류</label>
+          <select id="af-cat" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
+            <option value="다이어트">다이어트</option>
+            <option value="바디 밸런스(체형 교정)">바디 밸런스(체형 교정)</option>
+            <option value="통증·재활 케어">통증·재활 케어</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">진행 상태</label>
+          <select id="af-status" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
+            <option value="진행중">수업 진행중 (중간 후기)</option>
+            <option value="완료">프로그램 완료</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">주차/기간 라벨</label>
+          <input id="af-progress" type="text" placeholder="예: 스타터 PT · 8주차 진행중" value="스타터 PT · 8주차 진행중" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">핵심 수치 3개 (쉼표 구분)</label>
+          <input id="af-metrics" type="text" placeholder="예: 체지방 -4.2kg, 골격근 +0.9kg, 주 2회" value="체지방 -4.2kg, 골격근 +0.9kg, 주 2회 수업" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">변화 한 줄 제목</label>
+        <input id="af-headline" type="text" placeholder="과장·금칙어 없이 담백한 핵심 변화" class="w-full border border-slate-300 rounded-xl px-3 py-2" required />
+      </div>
+
+      <div class="space-y-2 bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200">
+        <div class="font-extrabold text-slate-800">3문항 회원 답변</div>
+        <div><label class="block font-semibold text-slate-600 mb-1">1. 운동을 시작한(계속하는) 이유</label><input id="af-q1" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" /></div>
+        <div><label class="block font-semibold text-slate-600 mb-1">2. PT를 받으며 만족한 점</label><input id="af-q2" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" /></div>
+        <div><label class="block font-semibold text-slate-600 mb-1">3. 느낀 변화 · 일상 도움</label><input id="af-q3" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" /></div>
+      </div>
+
+      <div class="bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200 space-y-3">
+        <div class="font-extrabold text-slate-800">4종 자료 첨부 & 비식별 가림 (동의 항목만 체크)</div>
+        <div id="upload-slots" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">운동 일지 코칭 메모</label>
+          <input id="af-log-note" type="text" placeholder="예: 폼롤러 이완 후 견갑 안정화 루틴 진행" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" />
+        </div>
+        <div class="flex flex-wrap gap-4 pt-2 border-t border-slate-200">
+          <label class="flex items-center gap-1.5 font-bold"><input type="checkbox" id="af-consent-review" checked /> 후기 글 공개 동의</label>
+          <label class="flex items-center gap-1.5 font-bold text-[#D97706]"><input type="checkbox" id="af-discount" /> 할인 혜택 제공됨 (자동 안내 표시)</label>
+        </div>
+      </div>
+
+      <div id="compliance-warn" class="hidden rounded-xl bg-red-50 border border-red-200 p-3 text-red-700 font-bold"></div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button type="submit" class="flex-1 py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold text-sm">구글 시트에 저장하고 전 지점 반영 →</button>
+        <button type="button" onclick="copyLlmsSummary()" class="px-4 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-extrabold text-xs">📋 llms.txt용 후기 요약 복사</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const cfg = window.SQUAREGYM_ARCHIVE_CONFIG || {};
+    const FORBIDDEN = ["최대","최고","가장","100%","무조건","유일","완치","치료","시술","처방","기적"];
+    const formMedia = { inbody: null, diet: null, photo: null, log: null };
+    const SLOT_LABELS = {
+      inbody: "📊 인바디 결과지",
+      diet: "🍽️ 식단 인증 사진",
+      photo: "📸 비포·애프터 / 운동 사진",
+      log: "📝 운동 일지 사진"
+    };
+
+    const badge = document.getElementById("api-badge");
+    if (cfg.API_URL) {
+      badge.textContent = "🟢 구글 시트 연동됨";
+      badge.className = "text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+    } else {
+      badge.textContent = "⚠️ config.js에 API_URL 입력 필요";
+      badge.className = "text-[11px] font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200";
+    }
+
+    function refreshTrainers() {
+      const bc = document.getElementById("af-branch").value;
+      const list = (cfg.FALLBACK_TRAINERS || []).filter(t => t.branch_code === bc && t.is_active !== false);
+      document.getElementById("af-trainer").innerHTML = list.map(t => `<option value="${t.trainer_id}">${t.name_title}</option>`).join("");
+    }
+
+    function renderSlots() {
+      const keys = [
+        { k: "inbody", cid: "af-c-inbody" },
+        { k: "diet", cid: "af-c-diet" },
+        { k: "photo", cid: "af-c-photo" },
+        { k: "log", cid: "af-c-log" }
+      ];
+      document.getElementById("upload-slots").innerHTML = keys.map(item => `
+        <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-slate-800">${SLOT_LABELS[item.k]}</span>
+            <label class="flex items-center gap-1 text-[11px] font-bold text-slate-600"><input type="checkbox" id="${item.cid}" checked /> 공개 동의</label>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] text-[11px] font-bold">
+              📷 사진 선택
+              <input type="file" accept="image/*" class="hidden" onchange="handleSlotUpload(event,'${item.k}')" />
+            </label>
+            ${formMedia[item.k] ? `<button type="button" onclick="openMask('${item.k}', formMedia['${item.k}'])" class="px-2 py-1 rounded bg-[#0F172A] text-white text-[10px] font-bold">✏️ 편집</button><button type="button" onclick="formMedia['${item.k}']=null;renderSlots()" class="px-2 py-1 rounded border border-red-200 text-red-600 text-[10px] font-bold">삭제</button>` : ""}
+          </div>
+          ${formMedia[item.k] ? `<img src="${formMedia[item.k]}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" />` : ""}
+        </div>
+      `).join("");
+    }
+
+    async function analyzeConsentPhoto(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      if (!cfg.API_URL) { alert("config.js에 Code.gs API_URL을 먼저 입력해 주세요."); return; }
+      const reader = new FileReader();
+      reader.onload = async function(ev) {
+        try {
+          const res = await fetch(cfg.API_URL, {
+            method: "POST",
+            body: JSON.stringify({ action: "analyze_image", imageBase64: ev.target.result, mimeType: file.type || "image/jpeg" })
+          });
+          const json = await res.json();
+          if (!json.ok) { alert("AI 인식 오류: " + (json.error || "")); return; }
+          const p = json.parsed || {};
+          if (p.member_label) document.getElementById("af-member").value = p.member_label;
+          if (p.member_type) document.getElementById("af-type").value = p.member_type;
+          if (p.category) document.getElementById("af-cat").value = p.category;
+          if (p.status) document.getElementById("af-status").value = p.status;
+          if (p.headline) document.getElementById("af-headline").value = p.headline;
+          if (p.q1) document.getElementById("af-q1").value = p.q1;
+          if (p.q2) document.getElementById("af-q2").value = p.q2;
+          if (p.q3) document.getElementById("af-q3").value = p.q3;
+          if (Array.isArray(p.metrics)) document.getElementById("af-metrics").value = p.metrics.join(", ");
+          if (typeof p.discount_provided === "boolean") document.getElementById("af-discount").checked = p.discount_provided;
+          alert("AI가 동의서 내용을 채웠습니다! 확인 후 저장해 주세요.");
+        } catch (err) {
+          alert("통신 중 오류가 발생했습니다.");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function copyLlmsSummary() {
+      const trSel = document.getElementById("af-trainer");
+      const trName = trSel.options[trSel.selectedIndex] ? trSel.options[trSel.selectedIndex].text : "";
+      const txt = `- **${document.getElementById("af-cat").value} (${document.getElementById("af-progress").value})** · ${trName} · ${document.getElementById("af-member").value}: ${document.getElementById("af-headline").value} (${document.getElementById("af-q3").value})`;
+      navigator.clipboard.writeText(txt).then(() => alert("llms.txt에 붙여넣을 요약 문장이 복사되었습니다!"));
+    }
+
+    // ---- Canvas 가리기 에디터 ----
+    let ed = { slotKey: null, tool: "mosaic", history: [], drawing: false, img: null };
+    function handleSlotUpload(evt, k) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = (ev) => openMask(k, ev.target.result);
+      r.readAsDataURL(file);
+    }
+    function openMask(k, dataUrl) {
+      ed.slotKey = k; ed.tool = "mosaic"; ed.history = [];
+      const img = new Image();
+      img.onload = function() {
+        ed.img = img;
+        document.getElementById("mm-title").textContent = SLOT_LABELS[k] + " 비식별 가리기";
+        const m = document.getElementById("mask-modal");
+        m.classList.remove("hidden"); m.classList.add("flex");
+        const c = document.getElementById("mask-canvas");
+        const scale = img.width > 800 ? 800 / img.width : 1;
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        saveHist();
+        const getP = (e) => {
+          const rect = c.getBoundingClientRect();
+          const cx = e.touches ? e.touches[0].clientX : e.clientX;
+          const cy = e.touches ? e.touches[0].clientY : e.clientY;
+          return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
+        };
+        const brush = (p) => {
+          const r = Math.max(18, Math.round(c.width * 0.038));
+          if (ed.tool === "box") {
+            ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+          } else {
+            const x0 = Math.max(0, Math.round(p.x - r)), y0 = Math.max(0, Math.round(p.y - r));
+            const w = Math.min(c.width - x0, r * 2), h = Math.min(c.height - y0, r * 2);
+            if (w <= 0 || h <= 0) return;
+            const blk = Math.max(8, Math.round(c.width * 0.02));
+            const d = ctx.getImageData(x0, y0, w, h).data;
+            for (let py = 0; py < h; py += blk) for (let px = 0; px < w; px += blk) {
+              const i = (py * w + px) * 4;
+              ctx.fillStyle = `rgb(${d[i]},${d[i+1]},${d[i+2]})`;
+              ctx.fillRect(x0 + px, y0 + py, blk, blk);
+            }
+          }
+        };
+        c.onmousedown = (e) => { e.preventDefault(); saveHist(); ed.drawing = true; brush(getP(e)); };
+        c.onmousemove = (e) => { if (ed.drawing) { e.preventDefault(); brush(getP(e)); } };
+        window.onmouseup = () => { ed.drawing = false; };
+        c.ontouchstart = (e) => { e.preventDefault(); saveHist(); ed.drawing = true; brush(getP(e)); };
+        c.ontouchmove = (e) => { if (ed.drawing) { e.preventDefault(); brush(getP(e)); } };
+        c.ontouchend = () => { ed.drawing = false; };
+      };
+      img.src = dataUrl;
+    }
+    function setMaskTool(t) { ed.tool = t; }
+    function saveHist() { const c = document.getElementById("mask-canvas"); if (ed.history.length > 15) ed.history.shift(); ed.history.push(c.toDataURL()); }
+    function undoMask() {
+      if (ed.history.length <= 1) return;
+      ed.history.pop();
+      const img = new Image();
+      img.onload = () => document.getElementById("mask-canvas").getContext("2d").drawImage(img, 0, 0);
+      img.src = ed.history[ed.history.length - 1];
+    }
+    function resetMaskCanvas() { const c = document.getElementById("mask-canvas"); c.getContext("2d").drawImage(ed.img, 0, 0, c.width, c.height); ed.history = []; saveHist(); }
+    function autoMaskInbodyHeader() {
+      saveHist();
+      const c = document.getElementById("mask-canvas"), ctx = c.getContext("2d");
+      const h = Math.round(c.height * 0.14);
+      ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, c.width, h);
+      ctx.fillStyle = "#FBBF24"; ctx.font = `bold ${Math.max(12, Math.round(h * 0.35))}px sans-serif`;
+      ctx.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
+    }
+    function saveMaskedImage() {
+      formMedia[ed.slotKey] = document.getElementById("mask-canvas").toDataURL("image/jpeg", 0.85);
+      closeMaskModal(); renderSlots();
+    }
+    function closeMaskModal() { const m = document.getElementById("mask-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+    document.getElementById("admin-form").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const headline = document.getElementById("af-headline").value;
+      const q1 = document.getElementById("af-q1").value;
+      const q2 = document.getElementById("af-q2").value;
+      const q3 = document.getElementById("af-q3").value;
+      const logNote = document.getElementById("af-log-note").value;
+      const allTxt = [headline, q1, q2, q3, logNote].join(" ");
+      const found = FORBIDDEN.filter(w => allTxt.includes(w));
+      const warn = document.getElementById("compliance-warn");
+      if (found.length) {
+        warn.textContent = "⚠️ 표시광고법·의료법 금칙어가 포함되어 있어 등록할 수 없습니다: " + found.join(", ");
+        warn.classList.remove("hidden");
+        return;
+      }
+      warn.classList.add("hidden");
+      if (!cfg.API_URL) { alert("config.js에 Code.gs API_URL을 먼저 입력해 주세요."); return; }
+
+      const trSel = document.getElementById("af-trainer");
+      const payload = {
+        action: "save_review",
+        data: {
+          branch_code: document.getElementById("af-branch").value,
+          trainer_id: trSel.value,
+          trainer_name: trSel.options[trSel.selectedIndex] ? trSel.options[trSel.selectedIndex].text : "",
+          member_label: document.getElementById("af-member").value,
+          member_type: document.getElementById("af-type").value,
+          category: document.getElementById("af-cat").value,
+          status: document.getElementById("af-status").value,
+          progress_label: document.getElementById("af-progress").value,
+          metrics: document.getElementById("af-metrics").value.split(",").map(s => s.trim()).filter(Boolean),
+          headline, q1, q2, q3, log_note: logNote,
+          consent_review: document.getElementById("af-consent-review").checked,
+          consent_inbody: document.getElementById("af-c-inbody").checked,
+          consent_diet: document.getElementById("af-c-diet").checked,
+          consent_photo: document.getElementById("af-c-photo").checked,
+          consent_log: document.getElementById("af-c-log").checked,
+          discount_provided: document.getElementById("af-discount").checked,
+          inbody_img: formMedia.inbody || "",
+          diet_img: formMedia.diet || "",
+          photo_img: formMedia.photo || "",
+          log_img: formMedia.log || ""
+        }
+      };
+
+      try {
+        const res = await fetch(cfg.API_URL, { method: "POST", body: JSON.stringify(payload) });
+        const json = await res.json();
+        if (json.ok) {
+          alert("구글 시트 저장 및 전 지점 반영 완료! (ID: " + json.case_id + ")");
+        } else {
+          alert("저장 실패: " + (json.error || ""));
+        }
+      } catch (err) {
+        alert("전송 중 오류가 발생했습니다.");
+      }
+    });
+
+    refreshTrainers();
+    renderSlots();
+  </script>
+</body>
+</html>
