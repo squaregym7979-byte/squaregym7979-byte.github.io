@@ -10,6 +10,21 @@
   <style>
     body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #F8FAFC; color: #0F172A; }
     .amber-pill { background: #FFF7ED; color: #D97706; border: 1px solid #FDE68A; }
+    /* 2026-12-15: 첫 화면에는 핵심 요약만, 긴 후기 원문은 '전체 후기 보기'로 펼칩니다 */
+    .rc-sum { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 11px 12px; margin-bottom: 12px; list-style: none; }
+    .rc-sum li { display: flex; gap: 6px; font-size: 12.5px; color: #334155; line-height: 1.62; }
+    .rc-sum li + li { margin-top: 4px; }
+    .rc-sum li::before { content: "•"; color: #D97706; font-weight: 900; flex: 0 0 auto; }
+    .rc-thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .rc-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; cursor: pointer; }
+    .rc-thumb:hover { border-color: #0F172A; }
+    .rc-toggle { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid #CBD5E1; background: #fff; font-family: inherit; font-size: 12px; font-weight: 800; color: #0F172A; cursor: pointer; }
+    .rc-toggle:hover { background: #F1F5F9; border-color: #0F172A; }
+    .rc-review { display: none; margin-top: 8px; padding: 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; font-size: 12.5px; color: #334155; line-height: 1.78; white-space: pre-line; }
+    .rc-review.is-open { display: block; }
+    .rc-more { grid-column: 1 / -1; display: flex; justify-content: center; padding-top: 4px; }
+    .rc-more button { width: 100%; max-width: 420px; padding: 12px; border-radius: 12px; border: 1px solid #CBD5E1; background: #fff; font-family: inherit; font-size: 12.5px; font-weight: 800; color: #0F172A; cursor: pointer; }
+    .rc-more button:hover { background: #F1F5F9; border-color: #0F172A; }
   </style>
   <script src="./config.js"></script>
 </head>
@@ -38,6 +53,8 @@
     const t = trainers.find(x => x.card_slug === slug) || trainers[0];
     const b = (cfg.FALLBACK_BRANCHES || {})[t.branch_code] || {};
     let loadedReviews = [];
+    const CARD_PAGE_SIZE = 6;   // 처음에 보이는 후기 수. 더보기로 6건씩 추가 표시
+    let shownCardReviews = CARD_PAGE_SIZE;
 
     function copyCardLink() {
       const url = location.href;
@@ -72,11 +89,12 @@
 
       document.getElementById("im-sub").textContent = `${t.name_title} · ${r.progress_label || r.category}`;
       document.getElementById("im-title").textContent = `${r.member_label} 인증 자료`;
+      const imgs = (cur.images && cur.images.length) ? cur.images : (cur.image ? [cur.image] : []);
       document.getElementById("im-body").innerHTML = `
         <div class="flex flex-wrap gap-1.5 pb-3 border-b border-slate-100">
           ${tabs.map(tb => `<button type="button" onclick="openMediaModal('${r.id}','${tb.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tb.key === curKey ? 'bg-[#0F172A] text-white' : 'bg-[#F8FAFC] border border-slate-200 text-slate-600'}">${tb.label}</button>`).join("")}
         </div>
-        ${cur.image ? `<img src="${cur.image}" class="w-full max-h-[50vh] object-contain rounded-xl border border-slate-200" />` : ""}
+        ${imgs.filter(Boolean).map(src => `<img src="${src}" loading="lazy" class="w-full max-h-[50vh] object-contain rounded-xl border border-slate-200 mb-2.5" />`).join("")}
         ${cur.note ? `<div class="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 font-semibold text-slate-700">${cur.note}</div>` : ""}
       `;
       const modal = document.getElementById("info-modal");
@@ -98,36 +116,72 @@
       return (jong === 0 || jong === 8) ? "로" : "으로";
     }
 
+    function escapeHtml(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    const CARD_MEDIA_DEF = [
+      { k: "inbody", l: "📊 인바디" },
+      { k: "diet", l: "🍽️ 식단" },
+      { k: "photo", l: "📸 비포·애프터" },
+      { k: "log", l: "📝 운동 일지" }
+    ];
+    function cardMediaImages(r, key) {
+      const allowed = { inbody: r.consent_inbody, diet: r.consent_diet, photo: r.consent_photo, log: r.consent_log }[key];
+      if (!allowed) return [];
+      const m = (r.media || {})[key] || {};
+      if (m.images && m.images.length) return m.images.filter(Boolean);
+      return m.image ? [m.image] : [];
+    }
+    function cardSummaryLines(r) {
+      const raw = (r.summary && r.summary.length) ? r.summary : [r.q1, r.q2, r.q3];
+      return raw.filter(v => v && String(v).trim()).slice(0, 3).map(v => String(v).trim());
+    }
+    function toggleReview(id, btn) {
+      const el = document.getElementById(`sg-rv-${id}`);
+      if (!el) return;
+      const open = el.classList.toggle("is-open");
+      btn.textContent = open ? "후기 접기 ▴" : "전체 후기 보기 ▾";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function showMoreCardReviews() {
+      shownCardReviews += CARD_PAGE_SIZE;
+      renderCard();
+    }
+
     function reviewCardHtml(r) {
-      const m = r.media || {};
-      const btns = [];
-      if (r.consent_inbody && m.inbody) btns.push(`<button type="button" onclick="openMediaModal('${r.id}','inbody')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">📊 인바디</button>`);
-      if (r.consent_diet && m.diet) btns.push(`<button type="button" onclick="openMediaModal('${r.id}','diet')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">🍽️ 식단</button>`);
-      if (r.consent_photo && m.photo) btns.push(`<button type="button" onclick="openMediaModal('${r.id}','photo')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">📸 비포·애프터</button>`);
-      if (r.consent_log && m.log) btns.push(`<button type="button" onclick="openMediaModal('${r.id}','log')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">📝 운동 일지</button>`);
+      const btns = [], thumbs = [];
+      CARD_MEDIA_DEF.forEach(d => {
+        const imgs = cardMediaImages(r, d.k);
+        if (!imgs.length) return; // 없는 사진 항목은 버튼·미리보기 모두 숨김
+        btns.push(`<button type="button" onclick="openMediaModal('${r.id}','${d.k}')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">${d.l} <span class="text-slate-400">${imgs.length}</span></button>`);
+        thumbs.push(`<img src="${imgs[0]}" alt="${d.l} 사진" loading="lazy" class="rc-thumb" onclick="openMediaModal('${r.id}','${d.k}')" />`);
+      });
+      const sum = cardSummaryLines(r);
+      const hasReview = !!(r.review_text && String(r.review_text).trim());
 
       return `
         <article class="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 flex flex-col justify-between">
           <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2.5 py-0.5 rounded-md bg-[#0F172A] text-white text-[11px] font-bold">${r.category}</span>
-                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold amber-pill">${r.progress_label || r.status}</span>
+                <span class="px-2.5 py-0.5 rounded-md bg-[#0F172A] text-white text-[11px] font-bold">${escapeHtml(r.category)}</span>
+                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold amber-pill">${escapeHtml(r.progress_label || r.status)}</span>
               </div>
-              <span class="text-[11px] text-slate-400">${r.created_date}</span>
+              <span class="text-[11px] text-slate-400">${escapeHtml(r.created_date)}</span>
             </div>
-            <div class="text-xs text-slate-500 mb-1.5">${r.member_label}</div>
-            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 mb-2.5">${r.headline}</h3>
-            ${(r.metrics && r.metrics.length) ? `<div class="grid grid-cols-3 gap-1.5 mb-3">${r.metrics.map(mt => `<div class="rounded-lg bg-white border border-slate-200 px-1.5 py-1.5 text-center text-[10px] sm:text-[11px] font-bold text-slate-800">${mt}</div>`).join("")}</div>` : ""}
-            <div class="bg-white rounded-xl p-3.5 border border-slate-100 mb-3 space-y-1.5 text-xs text-slate-600 leading-relaxed">
-              ${r.q1 ? `<div><strong class="text-slate-800">• 시작·유지 이유:</strong> ${r.q1}</div>` : ""}
-              ${r.q2 ? `<div><strong class="text-slate-800">• 만족 포인트:</strong> ${r.q2}</div>` : ""}
-              ${r.q3 ? `<div><strong class="text-slate-800">• 느낀 변화:</strong> ${r.q3}</div>` : ""}
-            </div>
+            <div class="text-xs text-slate-500 mb-1.5">${escapeHtml(r.member_label)}</div>
+            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 mb-2.5">${escapeHtml(r.headline)}</h3>
+            ${(r.metrics && r.metrics.length) ? `<div class="grid grid-cols-3 gap-1.5 mb-3">${r.metrics.map(mt => `<div class="rounded-lg bg-white border border-slate-200 px-1.5 py-1.5 text-center text-[10px] sm:text-[11px] font-bold text-slate-800">${escapeHtml(mt)}</div>`).join("")}</div>` : ""}
+            ${sum.length ? `<ul class="rc-sum">${sum.map(line => `<li><span>${escapeHtml(line)}</span></li>`).join("")}</ul>` : ""}
+            ${thumbs.length ? `<div class="rc-thumbs">${thumbs.join("")}</div>` : ""}
+            ${hasReview ? `<button type="button" class="rc-toggle" aria-expanded="false" aria-controls="sg-rv-${r.id}" onclick="toggleReview('${r.id}', this)">전체 후기 보기 ▾</button>
+              <div class="rc-review" id="sg-rv-${r.id}">${escapeHtml(r.review_text)}</div>` : ""}
           </div>
           <div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-[11px] text-slate-400">${r.hashtags || ""}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-2.5">
+              <span class="text-[11px] text-slate-400">${escapeHtml(r.hashtags || "")}</span>
               <div class="flex flex-wrap gap-1.5">${btns.join("")}</div>
             </div>
             ${r.discount_provided ? `<div class="mt-2 pt-2 border-t border-slate-200/70 text-[10px] text-slate-400">※ 소정의 할인 혜택을 제공받아 작성된 실제 회원 후기입니다.</div>` : ""}
@@ -138,6 +192,8 @@
 
     function renderCard() {
       const isRetired = t.is_active === false;
+      const visibleReviews = loadedReviews.slice(0, shownCardReviews);
+      const restReviews = Math.max(0, loadedReviews.length - visibleReviews.length);
       const branchUrl = `./${t.branch_code}/index.html`;
       const branchName = b.branch_name || "지점 홈페이지";
       const bookingHtml = isRetired
@@ -186,7 +242,11 @@
             ${loadedReviews.length ? `<span class="text-xs font-bold text-slate-500">후기 ${loadedReviews.length}건</span>` : ""}
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${loadedReviews.length ? loadedReviews.map(reviewCardHtml).join("") : `<div class="col-span-full text-center py-10 text-xs text-slate-400 bg-[#F8FAFC] rounded-2xl border border-dashed border-slate-200">아직 등록된 회원 후기가 없습니다.</div>`}
+            ${loadedReviews.length
+              ? visibleReviews.map(reviewCardHtml).join("") + (restReviews
+                  ? `<div class="rc-more"><button type="button" onclick="showMoreCardReviews()">더보기 (나머지 ${restReviews}건) ▾</button></div>`
+                  : "")
+              : `<div class="col-span-full text-center py-10 text-xs text-slate-400 bg-[#F8FAFC] rounded-2xl border border-dashed border-slate-200">아직 등록된 회원 후기가 없습니다.</div>`}
           </div>
         </section>
       `;
@@ -204,6 +264,12 @@
       }
       renderCard();
     }
+    // 화면 확인·미리보기용: 후기 목록을 직접 넣어 그립니다(시트 연동 전 확인용).
+    window.setCardReviews = function (list) {
+      loadedReviews = Array.isArray(list) ? list : [];
+      shownCardReviews = CARD_PAGE_SIZE;
+      renderCard();
+    };
     loadData();
   </script>
 </body>

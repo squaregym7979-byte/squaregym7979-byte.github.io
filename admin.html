@@ -67,7 +67,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
       <div>
         <span class="inline-block px-2.5 py-0.5 rounded-full amber-pill text-[11px] font-extrabold mb-1">4개 지점 통합 관리자 등록 페이지</span>
-        <h1 class="text-xl font-extrabold text-slate-900">동의서 기반 회원 후기 · 식단 · 인바디 등록</h1>
+        <h1 class="text-xl font-extrabold text-slate-900">회원 후기 글 · 사진 등록 (AI 자동 인식)</h1>
       </div>
       <div id="api-badge" class="text-[11px] font-bold px-3 py-1 rounded-full"></div>
     </div>
@@ -93,16 +93,20 @@
       </div>
     </div>
 
-    <!-- 사진 1장 AI 자동 채우기 -->
-    <div class="rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFF7ED] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div>
-        <div class="text-xs font-extrabold text-[#D97706]">✨ 사진 1장으로 칸 자동 채우기 (Gemini AI 연동)</div>
-        <p class="text-[11px] text-slate-600 mt-0.5">동의서·후기지 사진을 올리면 아래 입력칸을 AI가 자동으로 채워줍니다.</p>
+    <!-- 후기 글·사진 한 번에 올리기 (AI 자동 인식) -->
+    <div class="rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFF7ED] p-4 space-y-2">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold text-[#D97706]">✨ 후기 글·사진 한 번에 올리기 (Gemini AI 자동 인식)</div>
+          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">카톡·메모 <b>후기 글 캡처</b>를 올리면 <b>제목 · 핵심 요약(2~3줄) · 후기 원문 · 운동 목적 · 운동 기간</b>을 자동으로 채웁니다. 인바디·식단·운동 사진은 아래 칸에 나눠 담고(여러 장 가능), 얼굴 모자이크도 자동 적용합니다. 동의서 사진은 올리지 않아도 됩니다.</p>
+        </div>
+        <label class="cursor-pointer shrink-0 px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-extrabold text-center">
+          📷 사진·후기 캡처 선택
+          <input type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
+        </label>
       </div>
-      <label class="cursor-pointer shrink-0 px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-bold text-center">
-        📄 동의서 사진 올리기
-        <input type="file" accept="image/*" class="hidden" onchange="analyzeConsentPhoto(event)" />
-      </label>
+      <p id="batch-status" class="hidden text-[11px] font-bold"></p>
+      <ul id="batch-list" class="hidden space-y-0.5 text-[11px] text-slate-600"></ul>
     </div>
 
     <form id="admin-form" class="space-y-4 text-xs">
@@ -163,32 +167,30 @@
       </div>
 
       <div>
-        <label class="block font-bold text-slate-700 mb-1">변화 한 줄 제목</label>
-        <input id="af-headline" type="text" placeholder="과장·금칙어 없이 담백한 핵심 변화" class="w-full border border-slate-300 rounded-xl px-3 py-2" required />
+        <label class="block font-bold text-slate-700 mb-1">제목 (한 줄 · 비우면 핵심 요약 첫 줄이 제목이 됩니다)</label>
+        <input id="af-headline" type="text" placeholder="과장·금칙어 없이 담백한 핵심 변화" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
       </div>
 
       <div class="space-y-2 bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200">
-        <div class="font-extrabold text-slate-800">3문항 회원 답변</div>
-        <div><label class="block font-semibold text-slate-600 mb-1">1. 운동을 시작한(계속하는) 이유</label><input id="af-q1" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" /></div>
-        <div><label class="block font-semibold text-slate-600 mb-1">2. PT를 받으며 만족한 점</label><input id="af-q2" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" /></div>
-        <div><label class="block font-semibold text-slate-600 mb-1">3. 느낀 변화 · 일상 도움</label><input id="af-q3" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" /></div>
+        <div class="flex flex-wrap items-baseline justify-between gap-1">
+          <div class="font-extrabold text-slate-800">핵심 요약 (2~3줄)</div>
+          <span class="text-[10px] text-slate-500">후기 카드 첫 화면에 보이는 요약입니다. 한 줄에 하나씩, 최대 3줄까지 저장됩니다.</span>
+        </div>
+        <textarea id="af-summary" rows="3" placeholder="예: 출산 후 떨어진 체력 때문에 시작했습니다.&#10;주 2회 수업으로 계단 오르기가 편해졌습니다.&#10;식단은 무리하게 줄이지 않고 점심 위주로 조정했습니다." class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white leading-relaxed"></textarea>
+      </div>
+
+      <div class="space-y-2 bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200">
+        <div class="flex flex-wrap items-baseline justify-between gap-1">
+          <div class="font-extrabold text-slate-800">후기 원문</div>
+          <span class="text-[10px] text-slate-500">회원이 직접 쓴 후기 전문(비식별). 홈페이지에서는 '전체 후기 보기'를 눌러야 보입니다.</span>
+        </div>
+        <textarea id="af-review" rows="4" placeholder="카톡·메모에 적힌 후기 문장을 그대로 옮겨 주세요. 실명·연락처는 저장할 때 자동으로 가립니다." class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white leading-relaxed"></textarea>
       </div>
 
       <div class="bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200 space-y-3">
-        <div class="font-extrabold text-slate-800">4종 자료 첨부 & 비식별 가림 (동의 항목만 체크)</div>
-        <div class="rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 p-3 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-xs font-extrabold text-sky-900">📷 사진 여러 장 한 번에 올리기 (AI 자동 분류)</div>
-              <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">동의서·인바디·식단·운동 사진을 함께 올리면 AI가 칸을 나눠 담고, 얼굴 모자이크(칸에서 개별 해제 가능)와 인바디 상단 가림까지 자동 적용합니다.</p>
-            </div>
-            <label class="cursor-pointer shrink-0 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold text-center">
-              📷 사진 여러 장 선택
-              <input type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
-            </label>
-          </div>
-          <p id="batch-status" class="hidden text-[11px] font-bold"></p>
-          <ul id="batch-list" class="hidden space-y-0.5 text-[11px] text-slate-600"></ul>
+        <div>
+          <div class="font-extrabold text-slate-800">사진 자료 (네 칸 모두 선택 사항 · 한 칸에 여러 장 가능)</div>
+          <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">네 칸을 다 채우지 않아도 됩니다. 올린 사진만 공개되고, 없는 항목 버튼은 홈페이지에 나오지 않습니다.</p>
         </div>
         <div id="upload-slots" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
         <div>
@@ -196,9 +198,17 @@
           <input id="af-log-note" type="text" placeholder="예: 폼롤러 이완 후 견갑 안정화 루틴 진행" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white" />
         </div>
         <div class="flex flex-wrap gap-4 pt-2 border-t border-slate-200">
-          <label class="flex items-center gap-1.5 font-bold"><input type="checkbox" id="af-consent-review" checked /> 후기 글 공개 동의</label>
           <label class="flex items-center gap-1.5 font-bold text-[#D97706]"><input type="checkbox" id="af-discount" /> 할인 혜택 제공됨 (자동 안내 표시)</label>
         </div>
+      </div>
+
+      <div class="rounded-2xl border-2 border-slate-300 bg-white p-4 space-y-1.5">
+        <label class="flex items-start gap-2 font-extrabold text-slate-900 text-[13px] leading-relaxed cursor-pointer">
+          <input id="af-consent-doc" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#0F172A]" />
+          <span>회원 홍보 활용 동의서 수령·확인함 <span class="text-red-600">(필수)</span></span>
+        </label>
+        <p class="text-[11px] text-slate-500 leading-relaxed pl-6">동의서 사진을 올릴 필요 없이, 서면 동의서를 받아 확인했으면 이 칸만 체크하고 등록하세요. 체크하지 않으면 등록되지 않습니다.</p>
+        <p id="consent-warn" class="hidden text-[11px] font-bold text-red-600 pl-6 leading-relaxed"></p>
       </div>
 
       <div id="compliance-warn" class="hidden rounded-xl bg-red-50 border border-red-200 p-3 text-red-700 font-bold"></div>
@@ -333,12 +343,10 @@
       }
     })();
     const FORBIDDEN = ["최대","최고","가장","100%","무조건","유일","완치","치료","시술","처방","기적"];
-    const formMedia = { inbody: null, diet: null, photo: null, log: null };
-    // 자동 얼굴 모자이크·편집을 위해 원본(마스킹 전) 이미지를 칸별로 보관합니다.
-    const mediaSource = { inbody: null, diet: null, photo: null, log: null };
+    const SLOT_KEYS = ["inbody", "diet", "photo", "log"];
+    // 칸별 사진 목록: { src: 가린(비식별) 이미지, orig: 원본 } — 한 칸에 여러 장 담을 수 있고, 필수 칸은 없습니다.
+    const slotMedia = { inbody: [], diet: [], photo: [], log: [] };
     const SLOT_TEXT = { inbody: "인바디", diet: "식단", photo: "운동 사진", log: "운동 일지" };
-    // 칸별 공개 동의(체크박스) 상태 — 칸을 다시 그려도 값이 유지됩니다.
-    const slotConsent = { inbody: true, diet: true, photo: true, log: true };
     const SLOT_LABELS = {
       inbody: "📊 인바디 결과지",
       diet: "🍽️ 식단 인증 사진",
@@ -362,58 +370,45 @@
     }
 
     function renderSlots() {
-      const keys = [
-        { k: "inbody", cid: "af-c-inbody" },
-        { k: "diet", cid: "af-c-diet" },
-        { k: "photo", cid: "af-c-photo" },
-        { k: "log", cid: "af-c-log" }
-      ];
-      document.getElementById("upload-slots").innerHTML = keys.map(item => `
-        <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-extrabold text-slate-800">${SLOT_LABELS[item.k]}</span>
-            <label class="flex items-center gap-1 text-[11px] font-bold text-slate-600"><input type="checkbox" id="${item.cid}" ${slotConsent[item.k] ? "checked" : ""} onchange="slotConsent['${item.k}']=this.checked" /> 공개 동의</label>
+      document.getElementById("upload-slots").innerHTML = SLOT_KEYS.map(function (k) {
+        const list = slotMedia[k] || [];
+        const thumbs = list.map(function (item, i) {
+          return `<div class="shrink-0">
+            <img src="${item.src}" alt="${SLOT_TEXT[k]} 사진 ${i + 1}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" />
+            <div class="flex items-center gap-1 mt-1">
+              <button type="button" onclick="openMask('${k}',${i})" class="px-1.5 py-0.5 rounded bg-[#0F172A] text-white text-[10px] font-bold">편집</button>
+              <button type="button" onclick="removeSlotImage('${k}',${i})" class="px-1.5 py-0.5 rounded border border-red-200 bg-white text-red-600 text-[10px] font-bold">삭제</button>
+            </div>
+          </div>`;
+        }).join("");
+        const move = list.length ? `<select onchange="moveSlot('${k}', this.value); this.value=''" class="text-[10px] font-bold border border-slate-300 rounded-lg px-1.5 py-1 bg-white text-slate-700" aria-label="${SLOT_LABELS[k]} 사진을 다른 칸으로 이동"><option value="">칸 이동…</option>${SLOT_KEYS.filter(function (o) { return o !== k; }).map(function (o) { return `<option value="${o}">→ ${SLOT_TEXT[o]}</option>`; }).join("")}</select>` : "";
+        return `<div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-slate-800">${SLOT_LABELS[k]}</span>
+            <span class="text-[10px] font-bold ${list.length ? "text-emerald-600" : "text-slate-400"}">${list.length ? list.length + "장" : "선택 사항"}</span>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <label class="cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] text-[11px] font-bold">
-              📷 사진 선택
-              <input type="file" accept="image/*" class="hidden" onchange="handleSlotUpload(event,'${item.k}')" />
+              📷 사진 추가
+              <input type="file" accept="image/*" multiple class="hidden" onchange="handleSlotUpload(event,'${k}')" />
             </label>
-            ${formMedia[item.k] ? `<button type="button" onclick="openMask('${item.k}', mediaSource['${item.k}'] || formMedia['${item.k}'])" class="px-2 py-1 rounded bg-[#0F172A] text-white text-[10px] font-bold">✏️ 편집</button><button type="button" onclick="formMedia['${item.k}']=null;mediaSource['${item.k}']=null;renderSlots()" class="px-2 py-1 rounded border border-red-200 text-red-600 text-[10px] font-bold">삭제</button>` : ""}
+            ${move}
           </div>
-          ${formMedia[item.k] ? `<div class="flex items-center gap-2 flex-wrap"><img src="${formMedia[item.k]}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" /><select onchange="moveSlot('${item.k}', this.value); this.value=''" class="text-[10px] font-bold border border-slate-300 rounded-lg px-1.5 py-1 bg-white text-slate-700" aria-label="${SLOT_LABELS[item.k]} 사진을 다른 칸으로 이동"><option value="">칸 이동…</option>${keys.filter(o => o.k !== item.k).map(o => `<option value="${o.k}">→ ${SLOT_LABELS[o.k]}</option>`).join("")}</select></div>` : ""}
-        </div>
-      `).join("");
+          ${thumbs ? `<div class="flex items-start gap-2 flex-wrap">${thumbs}</div>` : ""}
+        </div>`;
+      }).join("");
     }
 
-    async function analyzeConsentPhoto(evt) {
-      const file = evt.target.files && evt.target.files[0];
-      if (!file) return;
-      if (!cfg.API_URL) { alert("config.js에 Code.gs API_URL을 먼저 입력해 주세요."); return; }
-      const reader = new FileReader();
-      reader.onload = async function(ev) {
-        try {
-          const res = await fetch(cfg.API_URL, {
-            method: "POST",
-            body: JSON.stringify({ action: "analyze_image", imageBase64: ev.target.result, mimeType: file.type || "image/jpeg" })
-          });
-          const json = await res.json();
-          if (!json.ok) { alert("AI 인식 오류: " + (json.error || "")); return; }
-          const p = json.parsed || {};
-          const filled = applyParsedConsent(p);
-          if (!filled) { alert("AI가 채울 항목을 찾지 못했습니다. 직접 입력해 주세요."); return; }
-          alert("AI가 동의서 내용을 채웠습니다! 확인 후 저장해 주세요.");
-        } catch (err) {
-          alert("통신 중 오류가 발생했습니다.");
-        }
-      };
-      reader.readAsDataURL(file);
+    function removeSlotImage(k, i) {
+      if (!slotMedia[k]) return;
+      slotMedia[k].splice(i, 1);
+      renderSlots();
     }
 
     // ---- Canvas 가리기 에디터 (자동 얼굴 모자이크 + 수동 브러시) ----
     //  · 레이어 구조: base(원본 축소본) → 자동 얼굴 모자이크 → manual(수동 브러시) → guide(점선 박스, 저장 안 됨)
     //  · 자동 탐지(MediaPipe FaceDetector)는 브라우저 안에서만 돌고 서버·API 키가 필요 없습니다.
-    let ed = { slotKey: null, tool: "mosaic", history: [], drawing: false, img: null,
+    let ed = { slotKey: null, slotIndex: null, tool: "mosaic", history: [], drawing: false, img: null,
                base: null, manual: null, faces: [], autoFaces: [], token: 0 };
 
     function newCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
@@ -426,13 +421,18 @@
         (kind === "warn" ? "text-amber-700" : kind === "ok" ? "text-emerald-700" : "text-sky-700");
     }
 
-    function handleSlotUpload(evt, k) {
-      const file = evt.target.files && evt.target.files[0];
-      if (!file) return;
-      const r = new FileReader();
-      r.onload = (ev) => { mediaSource[k] = ev.target.result; openMask(k, ev.target.result); };
-      r.readAsDataURL(file);
+    // 칸에 사진 올리기 (여러 장 가능) — 얼굴 모자이크 자동 적용 후 목록에 추가
+    async function handleSlotUpload(evt, k) {
+      const files = Array.prototype.slice.call(evt.target.files || []);
       evt.target.value = "";
+      if (!files.length) return;
+      for (let i = 0; i < files.length; i++) {
+        const dataUrl = await readFileAsDataUrl(files[i]);
+        const masked = await autoMaskForSlot(dataUrl, k);
+        slotMedia[k].push({ src: masked.dataUrl, orig: dataUrl });
+        renderSlots();
+        if (files.length === 1) openMask(k, slotMedia[k].length - 1);
+      }
     }
 
     // ── 사진 여러 장 일괄 업로드 → AI 자동 분류 · 자동 배치 · 자동 모자이크 ──
@@ -458,7 +458,7 @@
       if (!ul) return;
       if (!lines.length) { ul.innerHTML = ""; ul.className = "hidden"; return; }
       ul.className = "space-y-0.5 text-[11px] text-slate-600";
-      const mark = { placed: "✅", consent: "📝", skip: "⏭️", error: "⚠️", wait: "⌛" };
+      const mark = { placed: "✅", review: "📝", consent: "🖊️", error: "⚠️", wait: "⌛" };
       ul.innerHTML = lines.map(function(l) {
         return "<li>" + (mark[l.result] || "⌛") + " " + l.name + " — " + (l.detail || "처리 중…") + "</li>";
       }).join("");
@@ -485,12 +485,14 @@
         renderBatchLines(lines);
       }
       const placed = lines.filter(function(l) { return l.result === "placed"; }).length;
-      const consent = lines.filter(function(l) { return l.result === "consent"; }).length;
-      const skipped = lines.filter(function(l) { return l.result !== "placed" && l.result !== "consent"; }).length;
+      const reviews = lines.filter(function(l) { return l.result === "review"; }).length;
+      const consents = lines.filter(function(l) { return l.result === "consent"; }).length;
+      const errors = lines.filter(function(l) { return l.result === "error"; }).length;
       setBatchStatus("사진 " + files.length + "장 처리 완료 — 칸 배치 " + placed + "장" +
-        (consent ? " · 동의서 " + consent + "장 자동 기입" : "") +
-        (skipped ? " · " + skipped + "장 확인 필요" : "") + ". 아래 칸에서 확인하고 필요하면 다른 칸으로 옮겨 주세요.",
-        skipped ? "warn" : "ok");
+        (reviews ? " · 후기 글 " + reviews + "장 자동 기입" : "") +
+        (consents ? " · 동의서 " + consents + "장 확인 체크" : "") +
+        (errors ? " · " + errors + "장 확인 필요" : "") + ". 아래 칸과 입력값을 확인해 주세요.",
+        errors ? "warn" : "ok");
       batchRunning = false;
       renderSlots();
     }
@@ -509,21 +511,22 @@
           if (json && json.ok && json.type) cls = json;
         } catch (e) { cls = null; }
       }
-      // 2) 동의서·후기지로 분류되면 사진은 칸에 넣지 않고 후기 항목·동의 체크를 자동 기입
-      if (cls && cls.type === "consent") {
-        const n = applyParsedConsent(cls.parsed || {});
-        return { result: "consent", detail: n ? ("동의서로 인식 → 후기 항목 " + n + "개 자동 기입") : "동의서로 인식 (자동 기입할 항목 없음)" };
+      // 2) 카톡·메모 후기 글 → 제목·요약·원문·목적·기간 자동 기입 (사진 칸에는 담지 않음)
+      if (cls && cls.type === "review") {
+        const n = applyParsedReview(cls.parsed || {});
+        return { result: "review", detail: n ? ("후기 글로 인식 → 제목·요약·원문 등 " + n + "개 자동 기입") : "후기 글로 인식 (자동 기입할 항목 없음)" };
       }
-      // 3) 칸 배치 (분류 실패 시 빈 칸 순서대로 비포·애프터를 우선 사용)
-      const order = cls ? [cls.type] : ["photo", "diet", "log", "inbody"];
-      let target = null;
-      for (let i = 0; i < order.length; i++) { if (formMedia[order[i]]) continue; target = order[i]; break; }
-      if (!target) return { result: "skip", detail: "모든 칸이 이미 차 있어 건너뛰었습니다" };
+      // 3) 동의서·후기지로 인식되면 사진은 저장하지 않고 '동의서 수령·확인' 체크만 합니다
+      if (cls && cls.type === "consent") {
+        const n = applyParsedReview(cls.parsed || {}, { consentOnly: true });
+        return { result: "consent", detail: n ? ("동의서로 인식 → 동의 확인 체크·항목 " + n + "개 기입") : "동의서로 인식 → 동의 확인 체크" };
+      }
+      // 4) 사진 → 해당 칸에 추가 (이미 찬 칸이어도 여러 장 담습니다)
+      const target = (cls && SLOT_KEYS.indexOf(cls.type) !== -1) ? cls.type : "photo";
       const masked = await autoMaskForSlot(dataUrl, target);
-      mediaSource[target] = dataUrl;
-      formMedia[target] = masked.dataUrl;
+      slotMedia[target].push({ src: masked.dataUrl, orig: dataUrl });
       renderSlots();
-      const why = cls ? (SLOT_TEXT[target] + " 칸") : ("자동 분류 실패 → " + SLOT_TEXT[target] + " 칸(확인 필요)");
+      const why = cls ? (SLOT_TEXT[target] + " 칸에 추가") : ("자동 분류 실패 → " + SLOT_TEXT[target] + " 칸(확인 필요)");
       const faceTxt = masked.faces.length ? ("얼굴 " + masked.faces.length + "곳 모자이크") : "모자이크(얼굴 미탐지)";
       return { result: "placed", detail: why + " · " + faceTxt + (target === "inbody" ? " · 상단 가림" : "") };
     }
@@ -554,54 +557,63 @@
       if (slotKey === "inbody") paintInbodyHeader(ctx, W, H);
       return { dataUrl: out.toDataURL("image/jpeg", 0.85), faces: faces };
     }
-    // 동의서·후기지 → 입력칸·동의 체크 자동 기입 (채운 항목 수 반환)
-    function applyParsedConsent(p) {
-      p = p || {};
+    // 후기 글·동의서 인식 결과 → 입력칸·동의 확인 자동 기입 (채운 항목 수 반환)
+    function applyParsedReview(p, opts) {
+      p = p || {}; opts = opts || {};
       let n = 0;
       function setVal(id, v) {
         const el = document.getElementById(id);
         if (!el || v === undefined || v === null || v === "") return;
         el.value = v; n++;
       }
+      function setSel(id, v) {
+        const el = document.getElementById(id);
+        if (!el || !v) return;
+        const hit = Array.prototype.some.call(el.options, function (o) { return o.value === v; });
+        if (!hit) return;
+        el.value = v; n++;
+      }
       setVal("af-member", p.member_label);
-      setVal("af-type", p.member_type);
-      setVal("af-cat", p.category);
-      setVal("af-status", p.status);
+      setSel("af-type", p.member_type);
+      setSel("af-cat", p.category);
+      setSel("af-status", p.status);
       setVal("af-headline", p.headline);
-      setVal("af-q1", p.q1);
-      setVal("af-q2", p.q2);
-      setVal("af-q3", p.q3);
-      if (Array.isArray(p.metrics) && p.metrics.filter(Boolean).length) setVal("af-metrics", p.metrics.filter(Boolean).join(", "));
-      [["af-discount", p.discount_provided], ["af-consent-review", p.consent_review]
-      ].forEach(function(pair) {
-        const el = document.getElementById(pair[0]);
-        if (el && typeof pair[1] === "boolean") { el.checked = pair[1]; n++; }
-      });
-      [["inbody", p.consent_inbody], ["diet", p.consent_diet], ["photo", p.consent_photo]].forEach(function(pair) {
-        if (typeof pair[1] !== "boolean") return;
-        slotConsent[pair[0]] = pair[1];
-        const el = document.getElementById("af-c-" + pair[0]);
-        if (el) el.checked = pair[1];
-        n++;
-      });
-      renderSlots();
+      if (Array.isArray(p.summary)) {
+        const lines = p.summary.map(function (s) { return String(s || "").trim(); }).filter(Boolean).slice(0, 3);
+        if (lines.length) setVal("af-summary", lines.join("\n"));
+      }
+      setVal("af-review", p.review_text);
+      if (Array.isArray(p.metrics) && p.metrics.filter(Boolean).length) setVal("af-metrics", p.metrics.filter(Boolean).slice(0, 3).join(", "));
+      if (typeof p.discount_provided === "boolean") {
+        const el = document.getElementById("af-discount");
+        if (el) { el.checked = p.discount_provided; n++; }
+      }
+      // 동의서(consent) 인식 또는 후기 글 인식 → '동의서 수령·확인' 체크
+      if (opts.consentOnly || p.consent_review !== false) {
+        const cb = document.getElementById("af-consent-doc");
+        if (cb) { cb.checked = true; n++; }
+        const cw = document.getElementById("consent-warn");
+        if (cw) cw.classList.add("hidden");
+      }
       return n;
     }
     // 칸 이동(교체 포함) — 오분류 사진을 다른 칸으로 옮길 때 사용
     function moveSlot(from, to) {
-      if (!from || !to || from === to || !formMedia[from]) return;
-      if (formMedia[to] && !confirm(SLOT_TEXT[to] + " 칸에 이미 사진이 있습니다. 바꿀 까요?")) return;
-      formMedia[to] = formMedia[from];
-      mediaSource[to] = mediaSource[from];
-      formMedia[from] = null;
-      mediaSource[from] = null;
+      if (!from || !to || from === to || !slotMedia[from] || !slotMedia[from].length) return;
+      if (slotMedia[to].length && !confirm(SLOT_TEXT[to] + " 칸에 이미 사진이 있습니다. 함께 담을까요?")) return;
+      slotMedia[to] = slotMedia[to].concat(slotMedia[from]);
+      slotMedia[from] = [];
       renderSlots();
       setBatchStatus(SLOT_TEXT[from] + " → " + SLOT_TEXT[to] + " 칸으로 옮겼습니다.", "ok");
     }
 
-    function openMask(k, dataUrl) {
+    function openMask(k, index) {
+      const list = slotMedia[k] || [];
+      const item = list[index];
+      if (!item) return;
+      const dataUrl = item.orig || item.src;
       const token = ++ed.token;
-      ed.slotKey = k; ed.tool = "mosaic"; ed.history = []; ed.drawing = false;
+      ed.slotKey = k; ed.slotIndex = index; ed.tool = "mosaic"; ed.history = []; ed.drawing = false;
       ed.faces = []; ed.autoFaces = []; ed.base = null; ed.manual = null;
       const img = new Image();
       img.onload = function() {
@@ -893,7 +905,9 @@
       const m = document.getElementById("mask-modal");
       if (!m || m.classList.contains("hidden") || !ed.slotKey) return;
       if (!ed.faces.some(f => f.on)) return;
-      formMedia[ed.slotKey] = exportMaskedUrl();
+      const list = slotMedia[ed.slotKey] || [];
+      if (!list[ed.slotIndex]) return;
+      list[ed.slotIndex].src = exportMaskedUrl();
       renderSlots();
     }
 
@@ -905,24 +919,53 @@
     }
 
     function saveMaskedImage() {
-      if (!ed.slotKey) { closeMaskModal(); return; }
-      formMedia[ed.slotKey] = exportMaskedUrl();
+      const list = ed.slotKey ? (slotMedia[ed.slotKey] || []) : [];
+      if (!list[ed.slotIndex]) { closeMaskModal(); return; }
+      list[ed.slotIndex].src = exportMaskedUrl();
       closeMaskModal(); renderSlots();
     }
     function closeMaskModal() { const m = document.getElementById("mask-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
 
+    // 핵심 요약: 한 줄에 하나, 최대 3줄
+    function summaryLinesFromForm() {
+      return document.getElementById("af-summary").value.split(/\r?\n/)
+        .map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+    }
+    // 한 칸에 두 장째부터 올린 사진은 gallery로 보내 시트에 함께 보관합니다.
+    function galleryExtras() {
+      const out = [];
+      SLOT_KEYS.forEach(function (k) {
+        (slotMedia[k] || []).slice(1).forEach(function (item) { out.push({ type: k, image: item.src }); });
+      });
+      return out;
+    }
+
     document.getElementById("admin-form").addEventListener("submit", async function(e) {
       e.preventDefault();
-      const headline = document.getElementById("af-headline").value;
-      const q1 = document.getElementById("af-q1").value;
-      const q2 = document.getElementById("af-q2").value;
-      const q3 = document.getElementById("af-q3").value;
-      const logNote = document.getElementById("af-log-note").value;
-      const allTxt = [headline, q1, q2, q3, logNote].join(" ");
-      const found = FORBIDDEN.filter(w => allTxt.includes(w));
       const warn = document.getElementById("compliance-warn");
+      const consentWarn = document.getElementById("consent-warn");
+      // 1) 동의서 수령·확인 체크 (미체크 시 등록 차단)
+      if (!document.getElementById("af-consent-doc").checked) {
+        consentWarn.textContent = "회원 홍보 활용 동의서를 수령·확인한 뒤 체크해 주세요. 체크 전에는 등록할 수 없습니다.";
+        consentWarn.classList.remove("hidden");
+        document.getElementById("af-consent-doc").scrollIntoView({ block: "center" });
+        return;
+      }
+      consentWarn.classList.add("hidden");
+      // 2) 제목·요약 (제목이 비면 요약 첫 줄을 제목으로)
+      const summary = summaryLinesFromForm();
+      const headline = document.getElementById("af-headline").value.trim() || summary[0] || "";
+      const reviewText = document.getElementById("af-review").value.trim();
+      const logNote = document.getElementById("af-log-note").value;
+      const allTxt = [headline, reviewText, summary.join(" "), logNote].join(" ");
+      const found = FORBIDDEN.filter(function (w) { return allTxt.indexOf(w) !== -1; });
       if (found.length) {
         warn.textContent = "⚠️ 표시광고법·의료법 금칙어가 포함되어 있어 등록할 수 없습니다: " + found.join(", ");
+        warn.classList.remove("hidden");
+        return;
+      }
+      if (!headline) {
+        warn.textContent = "제목(또는 핵심 요약 첫 줄)을 입력해 주세요.";
         warn.classList.remove("hidden");
         return;
       }
@@ -941,18 +984,26 @@
           category: document.getElementById("af-cat").value,
           status: document.getElementById("af-status").value,
           progress_label: document.getElementById("af-progress").value,
-          metrics: document.getElementById("af-metrics").value.split(",").map(s => s.trim()).filter(Boolean),
-          headline, q1, q2, q3, log_note: logNote,
-          consent_review: document.getElementById("af-consent-review").checked,
-          consent_inbody: slotConsent.inbody,
-          consent_diet: slotConsent.diet,
-          consent_photo: slotConsent.photo,
-          consent_log: slotConsent.log,
+          metrics: document.getElementById("af-metrics").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+          headline: headline,
+          summary: summary,
+          review_text: reviewText,
+          q1: summary[0] || "",
+          q2: summary[1] || "",
+          q3: summary[2] || "",
+          log_note: logNote,
+          consent_doc: true,
+          consent_review: true,
+          consent_inbody: slotMedia.inbody.length > 0,
+          consent_diet: slotMedia.diet.length > 0,
+          consent_photo: slotMedia.photo.length > 0,
+          consent_log: slotMedia.log.length > 0,
           discount_provided: document.getElementById("af-discount").checked,
-          inbody_img: formMedia.inbody || "",
-          diet_img: formMedia.diet || "",
-          photo_img: formMedia.photo || "",
-          log_img: formMedia.log || ""
+          inbody_img: (slotMedia.inbody[0] || {}).src || "",
+          diet_img: (slotMedia.diet[0] || {}).src || "",
+          photo_img: (slotMedia.photo[0] || {}).src || "",
+          log_img: (slotMedia.log[0] || {}).src || "",
+          gallery: galleryExtras()
         }
       };
 
@@ -960,7 +1011,12 @@
         const res = await fetch(cfg.API_URL, { method: "POST", body: JSON.stringify(payload) });
         const json = await res.json();
         if (json.ok) {
-          alert("구글 시트 저장 및 전 지점 반영 완료! (ID: " + json.case_id + ")");
+          alert("구글 시트 저장 및 전 지점 반영 완료! (ID: " + json.case_id + ")\n홈페이지 카드에는 핵심 요약이 먼저 보이고, 후기 원문은 '전체 후기 보기'를 눌러 펼쳐집니다.");
+          document.getElementById("af-headline").value = "";
+          document.getElementById("af-summary").value = "";
+          document.getElementById("af-review").value = "";
+          SLOT_KEYS.forEach(function (k) { slotMedia[k] = []; });
+          renderSlots();
         } else {
           alert("저장 실패: " + (json.error || ""));
         }
