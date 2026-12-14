@@ -14,6 +14,23 @@
   <script src="./config.js"></script>
 </head>
 <body class="min-h-screen py-8 px-4 break-keep">
+  <!-- 관리자 잠금 화면 (비밀번호 확인 전에는 등록·관리 화면을 가립니다) -->
+  <div id="admin-lock" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/95 px-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4">
+      <div class="text-center space-y-1.5">
+        <span class="inline-block px-2.5 py-0.5 rounded-full amber-pill text-[11px] font-extrabold">스퀘어짐 4개 지점 통합 관리자</span>
+        <h1 class="text-lg font-extrabold text-slate-900">비밀번호를 입력해 주세요</h1>
+        <p class="text-[11px] text-slate-500 leading-relaxed">등록·관리 화면은 비밀번호 확인 후에 열립니다.</p>
+      </div>
+      <form id="lock-form" class="space-y-2.5">
+        <input id="lock-pw" type="password" inputmode="numeric" autocomplete="current-password" placeholder="비밀번호" class="w-full border border-slate-300 rounded-xl px-3 py-3 text-center text-lg font-extrabold tracking-[0.35em]" />
+        <p id="lock-error" class="hidden text-[11px] font-bold text-red-600 text-center"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold text-sm">잠금 해제</button>
+      </form>
+      <p class="text-[10px] text-slate-400 text-center leading-relaxed">비밀번호는 이 브라우저에 SHA-256 해시로만 저장되며,<br />기기·브라우저마다 따로 설정됩니다.</p>
+    </div>
+  </div>
+
   <!-- 모자이크/가림 편집기 모달 -->
   <div id="mask-modal" class="fixed inset-0 bg-slate-950/80 hidden items-center justify-center p-4 z-50" onclick="closeMaskModal()">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-3" onclick="event.stopPropagation()">
@@ -41,13 +58,34 @@
     </div>
   </div>
 
-  <div class="max-w-3xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+  <div id="admin-app" style="display:none" class="max-w-3xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
       <div>
         <span class="inline-block px-2.5 py-0.5 rounded-full amber-pill text-[11px] font-extrabold mb-1">4개 지점 통합 관리자 등록 페이지</span>
         <h1 class="text-xl font-extrabold text-slate-900">동의서 기반 회원 후기 · 식단 · 인바디 등록</h1>
       </div>
       <div id="api-badge" class="text-[11px] font-bold px-3 py-1 rounded-full"></div>
+    </div>
+
+    <!-- 관리자 비밀번호 변경 · 잠금 -->
+    <div class="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-extrabold text-slate-800">🔒 관리자 비밀번호</div>
+          <p class="text-[11px] text-slate-500 mt-0.5">비밀번호는 이 브라우저에 SHA-256 해시로만 저장되며, 기기·브라우저마다 따로 적용됩니다.</p>
+        </div>
+        <button type="button" id="lock-now" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700">🔒 잠금 (로그아웃)</button>
+      </div>
+      <form id="pw-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+        <input id="pw-cur" type="password" autocomplete="current-password" placeholder="현재 비밀번호" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+        <input id="pw-new" type="password" autocomplete="new-password" placeholder="새 비밀번호 (4자리 이상)" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+        <input id="pw-new2" type="password" autocomplete="new-password" placeholder="새 비밀번호 확인" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+        <button type="submit" class="rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold py-2">비밀번호 변경</button>
+      </form>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="pw-reset" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-bold">초기 비밀번호(0000)로 되돌리기</button>
+        <span id="pw-msg" class="text-[11px] font-bold text-slate-600"></span>
+      </div>
     </div>
 
     <!-- 사진 1장 AI 자동 채우기 -->
@@ -155,6 +193,127 @@
 
   <script>
     const cfg = window.SQUAREGYM_ARCHIVE_CONFIG || {};
+
+    // ── 관리자 잠금 (정적 HTML + SHA-256 해시를 브라우저 localStorage에 저장) ──
+    //  · 서버(Apps Script)에는 비밀번호 확인 액션이 없어 화면 단에서 잠그고 비교합니다.
+    //  · SHA-256 해시만 저장하므로 기기·브라우저마다 비밀번호가 따로 관리됩니다.
+    const PW_HASH_KEY = "sg_admin_pw_sha256_v1";
+    const PW_SESSION_KEY = "sg_admin_unlocked_v1";
+    const DEFAULT_PW = "0000";
+    const lockEl = document.getElementById("admin-lock");
+    const appEl = document.getElementById("admin-app");
+    let defaultPwHash = "";
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text)));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+    function readStoredHash() {
+      try { return localStorage.getItem(PW_HASH_KEY) || ""; } catch (e) { return ""; }
+    }
+    async function expectedPwHash() {
+      const saved = readStoredHash();
+      if (saved) return saved;
+      if (!defaultPwHash) defaultPwHash = await sha256Hex(DEFAULT_PW);
+      return defaultPwHash;
+    }
+    async function isValidPw(pw) {
+      if (typeof pw !== "string" || !pw) return false;
+      try { return (await sha256Hex(pw)) === (await expectedPwHash()); } catch (e) { return false; }
+    }
+    function lockMsg(text, ok) {
+      const t = document.getElementById("lock-error");
+      if (!t) return;
+      t.textContent = text || "";
+      t.className = text
+        ? "text-[11px] font-bold text-center " + (ok ? "text-emerald-600" : "text-red-600")
+        : "hidden text-[11px] font-bold text-center";
+    }
+    function showLockScreen() {
+      if (lockEl) { lockEl.classList.remove("hidden"); lockEl.classList.add("flex"); }
+      if (appEl) appEl.style.display = "none";
+      const f = document.getElementById("lock-pw");
+      if (f) { f.value = ""; f.focus(); }
+    }
+    function showAdminScreen() {
+      if (lockEl) { lockEl.classList.add("hidden"); lockEl.classList.remove("flex"); }
+      if (appEl) appEl.style.display = "";
+    }
+    function sessionUnlocked() {
+      try { return sessionStorage.getItem(PW_SESSION_KEY) === "1"; } catch (e) { return false; }
+    }
+    function setSessionUnlocked(on) {
+      try {
+        if (on) sessionStorage.setItem(PW_SESSION_KEY, "1");
+        else sessionStorage.removeItem(PW_SESSION_KEY);
+      } catch (e) {}
+    }
+    function pwMsg(text, ok) {
+      const t = document.getElementById("pw-msg");
+      if (!t) return;
+      t.textContent = text || "";
+      t.className = "text-[11px] font-bold " + (ok ? "text-emerald-600" : "text-red-600");
+    }
+
+    document.getElementById("lock-form").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const pw = document.getElementById("lock-pw").value;
+      if (!pw) { lockMsg("비밀번호를 입력해 주세요."); return; }
+      if (!(await isValidPw(pw))) { lockMsg("비밀번호가 맞지 않습니다."); return; }
+      lockMsg("");
+      setSessionUnlocked(true);
+      showAdminScreen();
+    });
+
+    document.getElementById("lock-now").addEventListener("click", function() {
+      setSessionUnlocked(false);
+      pwMsg("");
+      showLockScreen();
+    });
+
+    document.getElementById("pw-form").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const cur = document.getElementById("pw-cur").value;
+      const np = document.getElementById("pw-new").value;
+      const np2 = document.getElementById("pw-new2").value;
+      if (!cur) { pwMsg("현재 비밀번호를 입력해 주세요."); return; }
+      if (!(await isValidPw(cur))) { pwMsg("현재 비밀번호가 맞지 않습니다."); return; }
+      if (!np || np.length < 4) { pwMsg("새 비밀번호는 4자리 이상으로 정해 주세요."); return; }
+      if (np !== np2) { pwMsg("새 비밀번호 확인이 일치하지 않습니다."); return; }
+      try {
+        localStorage.setItem(PW_HASH_KEY, await sha256Hex(np));
+        defaultPwHash = "";
+        document.getElementById("pw-form").reset();
+        pwMsg("비밀번호를 변경했습니다. 이 브라우저에 적용됩니다.", true);
+      } catch (err) {
+        pwMsg("비밀번호를 저장하지 못했습니다. 브라우저 저장소 상태를 확인해 주세요.");
+      }
+    });
+
+    document.getElementById("pw-reset").addEventListener("click", async function() {
+      const cur = document.getElementById("pw-cur").value;
+      if (!cur) { pwMsg("초기화하려면 현재 비밀번호를 먼저 입력해 주세요."); return; }
+      if (!(await isValidPw(cur))) { pwMsg("현재 비밀번호가 맞지 않습니다."); return; }
+      try {
+        localStorage.removeItem(PW_HASH_KEY);
+        defaultPwHash = "";
+        document.getElementById("pw-form").reset();
+        pwMsg("초기 비밀번호(0000)로 되돌렸습니다.", true);
+      } catch (err) {
+        pwMsg("초기화하지 못했습니다. 브라우저 저장소 상태를 확인해 주세요.");
+      }
+    });
+
+    (function initAdminLock() {
+      if (sessionUnlocked()) {
+        showAdminScreen();
+        return;
+      }
+      showLockScreen();
+      if (!(window.crypto && window.crypto.subtle)) {
+        lockMsg("이 브라우저에서는 잠금 해제를 지원하지 않습니다. HTTPS 주소(https://squaregym7979-byte.github.io/admin.html)로 접속해 주세요.");
+      }
+    })();
     const FORBIDDEN = ["최대","최고","가장","100%","무조건","유일","완치","치료","시술","처방","기적"];
     const formMedia = { inbody: null, diet: null, photo: null, log: null };
     const SLOT_LABELS = {

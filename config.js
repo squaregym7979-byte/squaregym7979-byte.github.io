@@ -2,8 +2,8 @@
 // 아래 API_URL 따옴표 안에 Google Apps Script(Code.gs) 배포 후 발급받은 '웹 앱 URL'을 붙여넣으세요.
 // 예: "https://script.google.com/macros/s/AKfycbx.../exec"
 window.SQUAREGYM_ARCHIVE_CONFIG = {
-  API_URL: "", // Code.gs 웹 앱 배포 URL을 입력하세요.
-  GA_MEASUREMENT_ID: "", // 구글 애널리틱스4(GA4) 측정 ID (예: G-XXXXXXXXXX) — 비워두면 자동 대기, 입력 시 즉시 추적 // 비어 있으면 아래 기본 샘플 데이터로 표시되며, URL 입력 즉시 구글 시트 실시간 데이터로 자동 전환됩니다.
+  API_URL: "https://script.google.com/macros/s/AKfycbzb1YIpeQl3JllHurIdrTcgAjyHJGnWc_UKoVDYhrQlAtp5Ky6pclYPKEWaPiDcDLPY/exec", // Code.gs 웹 앱 배포 URL
+  GA_MEASUREMENT_ID: "G-X0ZCRHCZNH", // 구글 애널리틱스4(GA4) 측정 ID (예: G-XXXXXXXXXX) — 비워두면 자동 대기, 입력 시 즉시 추적 // 비어 있으면 아래 기본 샘플 데이터로 표시되며, URL 입력 즉시 구글 시트 실시간 데이터로 자동 전환됩니다.
   FALLBACK_BRANCHES: {
     dangsan: {
       branch_code: "dangsan",
