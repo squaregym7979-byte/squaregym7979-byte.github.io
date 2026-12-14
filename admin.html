@@ -186,7 +186,6 @@
 
       <div class="flex flex-col sm:flex-row gap-2.5">
         <button type="submit" class="flex-1 py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold text-sm">구글 시트에 저장하고 전 지점 반영 →</button>
-        <button type="button" onclick="copyLlmsSummary()" class="px-4 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-extrabold text-xs">📋 llms.txt용 후기 요약 복사</button>
       </div>
     </form>
   </div>
@@ -393,13 +392,6 @@
         }
       };
       reader.readAsDataURL(file);
-    }
-
-    function copyLlmsSummary() {
-      const trSel = document.getElementById("af-trainer");
-      const trName = trSel.options[trSel.selectedIndex] ? trSel.options[trSel.selectedIndex].text : "";
-      const txt = `- **${document.getElementById("af-cat").value} (${document.getElementById("af-progress").value})** · ${trName} · ${document.getElementById("af-member").value}: ${document.getElementById("af-headline").value} (${document.getElementById("af-q3").value})`;
-      navigator.clipboard.writeText(txt).then(() => alert("llms.txt에 붙여넣을 요약 문장이 복사되었습니다!"));
     }
 
     // ---- Canvas 가리기 에디터 ----
