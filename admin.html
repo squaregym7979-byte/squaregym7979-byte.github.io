@@ -33,7 +33,7 @@
 
   <!-- 모자이크/가림 편집기 모달 -->
   <div id="mask-modal" class="fixed inset-0 bg-slate-950/80 hidden items-center justify-center p-4 z-50" onclick="closeMaskModal()">
-    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-3" onclick="event.stopPropagation()">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-5 shadow-2xl space-y-3" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between pb-2 border-b border-slate-100">
         <div>
           <p class="text-[11px] font-bold text-[#D97706]">개인정보 비식별 가림 에디터 (원본 대신 가려진 이미지만 저장)</p>
@@ -44,16 +44,21 @@
       <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" id="tool-mosaic" onclick="setMaskTool('mosaic')" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-bold">🟨 모자이크 브러시</button>
         <button type="button" id="tool-box" onclick="setMaskTool('box')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-bold">⬛ 블랙 가림 브러시</button>
+        <button type="button" onclick="autoMaskFaces()" class="px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-300 text-sky-800 text-[11px] font-bold">🙂 얼굴 자동 모자이크</button>
         <button type="button" onclick="autoMaskInbodyHeader()" class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold">🛡️ 인바디 상단 자동 가림</button>
         <button type="button" onclick="undoMask()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">↩️ 되돌리기</button>
         <button type="button" onclick="resetMaskCanvas()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">초기화</button>
       </div>
+      <p id="mm-face-status" class="hidden text-[11px] font-bold text-sky-700 leading-relaxed"></p>
       <div class="bg-slate-900 rounded-xl p-2 flex justify-center overflow-hidden">
-        <canvas id="mask-canvas" class="max-w-full max-h-[55vh] rounded-lg cursor-crosshair touch-none"></canvas>
+        <div class="relative inline-block max-w-full leading-none">
+          <canvas id="mask-canvas" class="block max-w-full max-h-[55vh] rounded-lg cursor-crosshair touch-none"></canvas>
+          <canvas id="mask-guide" class="absolute inset-0 w-full h-full rounded-lg pointer-events-none"></canvas>
+        </div>
       </div>
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] text-slate-500">마우스·손가락으로 이름, 회원번호, 얼굴을 문질러 주세요.</span>
-        <button type="button" onclick="saveMaskedImage()" class="px-4 py-2 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
+        <span class="text-[11px] text-slate-500 leading-relaxed">점선 박스를 누르면 그 얼굴만 모자이크가 해제됩니다. 배경 인물 등은 브러시로 문질러 추가로 가려 주세요.</span>
+        <button type="button" onclick="saveMaskedImage()" class="shrink-0 px-4 py-2 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
       </div>
     </div>
   </div>
@@ -394,82 +399,334 @@
       reader.readAsDataURL(file);
     }
 
-    // ---- Canvas 가리기 에디터 ----
-    let ed = { slotKey: null, tool: "mosaic", history: [], drawing: false, img: null };
+    // ---- Canvas 가리기 에디터 (자동 얼굴 모자이크 + 수동 브러시) ----
+    //  · 레이어 구조: base(원본 축소본) → 자동 얼굴 모자이크 → manual(수동 브러시) → guide(점선 박스, 저장 안 됨)
+    //  · 자동 탐지(MediaPipe FaceDetector)는 브라우저 안에서만 돌고 서버·API 키가 필요 없습니다.
+    let ed = { slotKey: null, tool: "mosaic", history: [], drawing: false, img: null,
+               base: null, manual: null, faces: [], autoFaces: [], token: 0 };
+
+    function newCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+    function mmStatus(text, kind) {
+      const t = document.getElementById("mm-face-status");
+      if (!t) return;
+      if (!text) { t.textContent = ""; t.className = "hidden text-[11px] font-bold"; return; }
+      t.textContent = text;
+      t.className = "text-[11px] font-bold leading-relaxed " +
+        (kind === "warn" ? "text-amber-700" : kind === "ok" ? "text-emerald-700" : "text-sky-700");
+    }
+
     function handleSlotUpload(evt, k) {
       const file = evt.target.files && evt.target.files[0];
       if (!file) return;
       const r = new FileReader();
       r.onload = (ev) => openMask(k, ev.target.result);
       r.readAsDataURL(file);
+      evt.target.value = "";
     }
+
     function openMask(k, dataUrl) {
-      ed.slotKey = k; ed.tool = "mosaic"; ed.history = [];
+      const token = ++ed.token;
+      ed.slotKey = k; ed.tool = "mosaic"; ed.history = []; ed.drawing = false;
+      ed.faces = []; ed.autoFaces = []; ed.base = null; ed.manual = null;
       const img = new Image();
       img.onload = function() {
+        if (token !== ed.token) return;
         ed.img = img;
+        const c = document.getElementById("mask-canvas");
+        const g = document.getElementById("mask-guide");
+        const scale = img.width > 800 ? 800 / img.width : 1;
+        const W = Math.max(1, Math.round(img.width * scale));
+        const H = Math.max(1, Math.round(img.height * scale));
+        c.width = W; c.height = H; g.width = W; g.height = H;
+        ed.base = newCanvas(W, H);
+        ed.base.getContext("2d").drawImage(img, 0, 0, W, H);
+        ed.manual = newCanvas(W, H);
         document.getElementById("mm-title").textContent = SLOT_LABELS[k] + " 비식별 가리기";
         const m = document.getElementById("mask-modal");
         m.classList.remove("hidden"); m.classList.add("flex");
-        const c = document.getElementById("mask-canvas");
-        const scale = img.width > 800 ? 800 / img.width : 1;
-        c.width = Math.round(img.width * scale);
-        c.height = Math.round(img.height * scale);
-        const ctx = c.getContext("2d");
-        ctx.drawImage(img, 0, 0, c.width, c.height);
+        mmStatus("얼굴을 찾는 중입니다…", "info");
+        renderMask();
         saveHist();
-        const getP = (e) => {
-          const rect = c.getBoundingClientRect();
-          const cx = e.touches ? e.touches[0].clientX : e.clientX;
-          const cy = e.touches ? e.touches[0].clientY : e.clientY;
-          return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
-        };
-        const brush = (p) => {
-          const r = Math.max(18, Math.round(c.width * 0.038));
-          if (ed.tool === "box") {
-            ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
-          } else {
-            const x0 = Math.max(0, Math.round(p.x - r)), y0 = Math.max(0, Math.round(p.y - r));
-            const w = Math.min(c.width - x0, r * 2), h = Math.min(c.height - y0, r * 2);
-            if (w <= 0 || h <= 0) return;
-            const blk = Math.max(8, Math.round(c.width * 0.02));
-            const d = ctx.getImageData(x0, y0, w, h).data;
-            for (let py = 0; py < h; py += blk) for (let px = 0; px < w; px += blk) {
-              const i = (py * w + px) * 4;
-              ctx.fillStyle = `rgb(${d[i]},${d[i+1]},${d[i+2]})`;
-              ctx.fillRect(x0 + px, y0 + py, blk, blk);
-            }
-          }
-        };
-        c.onmousedown = (e) => { e.preventDefault(); saveHist(); ed.drawing = true; brush(getP(e)); };
-        c.onmousemove = (e) => { if (ed.drawing) { e.preventDefault(); brush(getP(e)); } };
-        window.onmouseup = () => { ed.drawing = false; };
-        c.ontouchstart = (e) => { e.preventDefault(); saveHist(); ed.drawing = true; brush(getP(e)); };
-        c.ontouchmove = (e) => { if (ed.drawing) { e.preventDefault(); brush(getP(e)); } };
-        c.ontouchend = () => { ed.drawing = false; };
+        bindMaskPointer(c);
+        // 업로드 직후 자동 얼굴 탐지 → 모자이크 선적용 (실패·미탐지 시에도 수동 브러시는 그대로 동작)
+        detectAndMaskFaces(token).then(function(n) {
+          if (token !== ed.token) return;
+          if (n > 0) { ed.history = []; saveHist(); syncAutoThumb(); }
+        });
       };
       img.src = dataUrl;
     }
+
+    // 얼굴 탐지 → 자동 모자이크 적용, 찾은 얼굴 수 반환(실패·미탐지 0)
+    async function detectAndMaskFaces(token) {
+      if (!ed.base) return 0;
+      const api = window.SG_FACE;
+      if (!api) { mmStatus("자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", "warn"); return 0; }
+      let boxes = null;
+      try { boxes = await api.detect(ed.base); } catch (e) { boxes = null; }
+      if (token !== ed.token || !ed.base) return 0;
+      if (boxes === null) { mmStatus("자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", "warn"); return 0; }
+      const faces = normalizeFaces(boxes);
+      if (!faces.length) { mmStatus("자동으로 찾은 얼굴이 없습니다. 필요하면 브러시로 직접 가려 주세요.", "info"); return 0; }
+      ed.faces = faces;
+      ed.autoFaces = faces.map(f => Object.assign({}, f));
+      renderMask();
+      mmStatus("얼굴 " + faces.length + "곳을 찾아 모자이크했습니다. 점선 박스를 누르면 그 얼굴만 해제·재적용됩니다.", "ok");
+      return faces.length;
+    }
+
+    // 탐지 박스를 캔버스 좌표로 정리(여유 여백 포함, 경계 클램프)
+    function normalizeFaces(boxes) {
+      const W = ed.base.width, H = ed.base.height;
+      const out = [];
+      (boxes || []).forEach(function(b) {
+        if (!b) return;
+        const bw = b.width || 0, bh = b.height || 0;
+        if (bw < 6 || bh < 6) return;
+        const pad = Math.max(6, Math.round(Math.max(bw, bh) * 0.16));
+        const x0 = Math.max(0, Math.round((b.originX || 0) - pad));
+        const y0 = Math.max(0, Math.round((b.originY || 0) - pad));
+        const x1 = Math.min(W, Math.round((b.originX || 0) + bw + pad));
+        const y1 = Math.min(H, Math.round((b.originY || 0) + bh + pad));
+        const w = x1 - x0, h = y1 - y0;
+        if (w < 8 || h < 8) return;
+        const dup = out.some(f => Math.abs(f.x - x0) < 6 && Math.abs(f.y - y0) < 6 && Math.abs(f.w - w) < 6 && Math.abs(f.h - h) < 6);
+        if (!dup) out.push({ x: x0, y: y0, w: w, h: h, on: true });
+      });
+      return out;
+    }
+
+    // 원본(base)에서 픽셀을 뽑아 모자이크(블록 평균)로 그립니다 — 여러 번 적용해도 뭉개지지 않음
+    function mosaicRegion(ctx, x, y, w, h) {
+      if (!ed.base || w <= 0 || h <= 0) return;
+      const bc = ed.base.getContext("2d");
+      const blk = Math.max(5, Math.round(Math.min(w, h) / 8));
+      let d;
+      try { d = bc.getImageData(x, y, w, h).data; } catch (e) { return; }
+      for (let by = 0; by < h; by += blk) {
+        for (let bx = 0; bx < w; bx += blk) {
+          const bw = Math.min(blk, w - bx), bh = Math.min(blk, h - by);
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let py = by; py < by + bh; py += 2) {
+            for (let px = bx; px < bx + bw; px += 2) {
+              const i = (py * w + px) * 4;
+              r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+            }
+          }
+          if (!n) continue;
+          ctx.fillStyle = "rgb(" + Math.round(r / n) + "," + Math.round(g / n) + "," + Math.round(b / n) + ")";
+          ctx.fillRect(x + bx, y + by, bw, bh);
+        }
+      }
+    }
+
+    // base → 켜진 얼굴 모자이크 → 수동 브러시 순서로 다시 그립니다(가이드 제외)
+    function renderMask() {
+      const c = document.getElementById("mask-canvas");
+      if (!c || !ed.base) return;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(ed.base, 0, 0);
+      ed.faces.forEach(function(f) { if (f.on) mosaicRegion(ctx, f.x, f.y, f.w, f.h); });
+      if (ed.manual) ctx.drawImage(ed.manual, 0, 0);
+      renderGuides();
+    }
+
+    // 얼굴 박스 가이드(점선 테두리)는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
+    function renderGuides() {
+      const g = document.getElementById("mask-guide");
+      if (!g || !ed.base) return;
+      const ctx = g.getContext("2d");
+      ctx.clearRect(0, 0, g.width, g.height);
+      const fs = Math.max(10, Math.round(g.width * 0.021));
+      ed.faces.forEach(function(f, i) {
+        const on = !!f.on;
+        const lw = Math.max(2, Math.round(g.width / 280));
+        ctx.save();
+        ctx.setLineDash(on ? [10, 7] : [4, 5]);
+        ctx.lineWidth = lw;
+        ctx.strokeStyle = on ? "rgba(251,191,36,0.95)" : "rgba(56,189,248,0.95)";
+        ctx.strokeRect(f.x, f.y, f.w, f.h);
+        ctx.setLineDash([]);
+        const label = "얼굴 " + (i + 1) + (on ? " · 눌러서 해제" : " · 해제됨");
+        ctx.font = "700 " + fs + "px 'Pretendard', sans-serif";
+        const tw = ctx.measureText(label).width;
+        const ph = Math.round(fs * 1.5), pad = Math.round(fs * 0.45);
+        const ly = f.y - ph - 3 >= 0 ? f.y - ph - 3 : f.y + 2;
+        ctx.fillStyle = on ? "rgba(251,191,36,0.95)" : "rgba(56,189,248,0.95)";
+        ctx.fillRect(f.x, ly, Math.min(tw + pad * 2, g.width - f.x), ph);
+        ctx.fillStyle = "#0F172A";
+        ctx.fillText(label, f.x + pad, ly + Math.round(fs * 1.12));
+        ctx.restore();
+      });
+    }
+
+    // 드래그 없이 짧게 누르면 얼굴 박스 토글, 끌면 브러시 그리기
+    function bindMaskPointer(c) {
+      let start = null, started = false, last = null;
+      const pt = function(e) {
+        const r = c.getBoundingClientRect();
+        return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
+      };
+      c.onpointerdown = function(e) {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        try { c.setPointerCapture(e.pointerId); } catch (err) {}
+        start = pt(e); last = start; started = false;
+      };
+      c.onpointermove = function(e) {
+        if (!start) return;
+        e.preventDefault();
+        const p = pt(e);
+        if (!started) {
+          if (Math.hypot(p.x - start.x, p.y - start.y) < 6) return;
+          started = true; ed.drawing = true; saveHist(); paintDab(start);
+        }
+        const dx = p.x - last.x, dy = p.y - last.y;
+        const dist = Math.hypot(dx, dy);
+        const step = Math.max(4, Math.round(c.width * 0.018));
+        const n = Math.max(1, Math.min(80, Math.ceil(dist / step)));
+        for (let i = 1; i <= n; i++) paintDab({ x: last.x + dx * i / n, y: last.y + dy * i / n });
+        last = p;
+      };
+      const finish = function(e) {
+        if (!start) return;
+        const p = pt(e);
+        const was = started;
+        start = null; started = false; last = null; ed.drawing = false;
+        if (!was) toggleFaceAt(p);
+      };
+      c.onpointerup = finish;
+      c.onpointercancel = function() { start = null; started = false; last = null; ed.drawing = false; renderMask(); };
+    }
+
+    function paintDab(p) {
+      const c = document.getElementById("mask-canvas");
+      if (!c || !ed.base || !ed.manual) return;
+      const ctx = c.getContext("2d");
+      const mc = ed.manual.getContext("2d");
+      const r = Math.max(18, Math.round(c.width * 0.038));
+      if (ed.tool === "box") {
+        [ctx, mc].forEach(function(t) {
+          t.fillStyle = "#0F172A";
+          t.beginPath(); t.arc(p.x, p.y, r, 0, Math.PI * 2); t.fill();
+        });
+        return;
+      }
+      const x0 = Math.max(0, Math.round(p.x - r)), y0 = Math.max(0, Math.round(p.y - r));
+      const w = Math.min(c.width - x0, r * 2), h = Math.min(c.height - y0, r * 2);
+      if (w <= 0 || h <= 0) return;
+      const blk = Math.max(8, Math.round(c.width * 0.02));
+      let d;
+      try { d = ed.base.getContext("2d").getImageData(x0, y0, w, h).data; } catch (e) { return; }
+      for (let py = 0; py < h; py += blk) {
+        for (let px = 0; px < w; px += blk) {
+          const i = (py * w + px) * 4;
+          const col = "rgb(" + d[i] + "," + d[i + 1] + "," + d[i + 2] + ")";
+          const bw = Math.min(blk, w - px), bh = Math.min(blk, h - py);
+          ctx.fillStyle = col; ctx.fillRect(x0 + px, y0 + py, bw, bh);
+          mc.fillStyle = col; mc.fillRect(x0 + px, y0 + py, bw, bh);
+        }
+      }
+    }
+
+    // 짧은 탭/클릭이 얼굴 박스 안이면 그 얼굴만 해제·재적용
+    function toggleFaceAt(p) {
+      for (let i = ed.faces.length - 1; i >= 0; i--) {
+        const f = ed.faces[i];
+        if (p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h) {
+          saveHist();
+          f.on = !f.on;
+          f.manualOff = !f.on;
+          renderMask();
+          mmStatus(f.on
+            ? ("얼굴 " + (i + 1) + " 모자이크를 다시 적용했습니다. 확정하면 이 얼굴은 가려진 채 저장됩니다.")
+            : ("얼굴 " + (i + 1) + " 모자이크를 해제했습니다. 다시 누르면 재적용됩니다."), f.on ? "ok" : "warn");
+          return true;
+        }
+      }
+      return false;
+    }
+
     function setMaskTool(t) { ed.tool = t; }
-    function saveHist() { const c = document.getElementById("mask-canvas"); if (ed.history.length > 15) ed.history.shift(); ed.history.push(c.toDataURL()); }
-    function undoMask() {
-      if (ed.history.length <= 1) return;
-      ed.history.pop();
+
+    function saveHist() {
+      if (!ed.manual) return;
+      const c = document.getElementById("mask-canvas");
+      if (ed.history.length > 15) ed.history.shift();
+      ed.history.push({ manual: ed.manual.toDataURL(), faces: ed.faces.map(f => Object.assign({}, f)) });
+      if (c && !ed.base) return;
+    }
+
+    function restoreState(st) {
+      if (!st || !ed.manual) return;
       const img = new Image();
-      img.onload = () => document.getElementById("mask-canvas").getContext("2d").drawImage(img, 0, 0);
-      img.src = ed.history[ed.history.length - 1];
+      img.onload = function() {
+        const mc = ed.manual.getContext("2d");
+        mc.clearRect(0, 0, ed.manual.width, ed.manual.height);
+        mc.drawImage(img, 0, 0, ed.manual.width, ed.manual.height);
+        ed.faces = (st.faces || []).map(f => Object.assign({}, f));
+        renderMask();
+      };
+      img.src = st.manual;
     }
-    function resetMaskCanvas() { const c = document.getElementById("mask-canvas"); c.getContext("2d").drawImage(ed.img, 0, 0, c.width, c.height); ed.history = []; saveHist(); }
-    function autoMaskInbodyHeader() {
+
+    function undoMask() {
+      if (!ed.manual || ed.history.length <= 1) return;
+      ed.history.pop();
+      restoreState(ed.history[ed.history.length - 1]);
+      mmStatus("한 단계 되돌렸습니다.", "info");
+    }
+
+    function resetMaskCanvas() {
+      if (!ed.base || !ed.manual) return;
+      ed.manual.getContext("2d").clearRect(0, 0, ed.manual.width, ed.manual.height);
+      ed.faces = (ed.autoFaces || []).map(f => Object.assign({}, f, { on: true, manualOff: false }));
+      ed.history = [];
+      renderMask();
       saveHist();
-      const c = document.getElementById("mask-canvas"), ctx = c.getContext("2d");
-      const h = Math.round(c.height * 0.14);
-      ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, c.width, h);
-      ctx.fillStyle = "#FBBF24"; ctx.font = `bold ${Math.max(12, Math.round(h * 0.35))}px sans-serif`;
-      ctx.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
+      mmStatus(ed.faces.length
+        ? ("처음 상태(자동 모자이크 얼굴 " + ed.faces.length + "곳)로 되돌렸습니다.", "info")
+        : "처음 상태로 되돌렸습니다.", "info");
     }
+
+    function autoMaskInbodyHeader() {
+      if (!ed.base || !ed.manual) return;
+      saveHist();
+      const c = document.getElementById("mask-canvas");
+      const mc = ed.manual.getContext("2d");
+      const h = Math.round(c.height * 0.14);
+      mc.fillStyle = "#0F172A"; mc.fillRect(0, 0, c.width, h);
+      mc.fillStyle = "#FBBF24"; mc.font = "bold " + Math.max(12, Math.round(h * 0.35)) + "px sans-serif";
+      mc.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
+      renderMask();
+    }
+
+    // 가이드 테두리 없이 모자이크만 합성한 결과 (main 캔버스에는 guide가 그려지지 않음)
+    function exportMaskedUrl() {
+      renderMask();
+      return document.getElementById("mask-canvas").toDataURL("image/jpeg", 0.85);
+    }
+
+    // 자동 모자이크 직후 슬롯 썸네일도 가려진 상태로 보여 줍니다
+    function syncAutoThumb() {
+      const m = document.getElementById("mask-modal");
+      if (!m || m.classList.contains("hidden") || !ed.slotKey) return;
+      if (!ed.faces.some(f => f.on)) return;
+      formMedia[ed.slotKey] = exportMaskedUrl();
+      renderSlots();
+    }
+
+    function autoMaskFaces() {
+      if (!ed.base) return;
+      saveHist();
+      mmStatus("얼굴을 다시 찾는 중입니다…", "info");
+      detectAndMaskFaces(ed.token);
+    }
+
     function saveMaskedImage() {
-      formMedia[ed.slotKey] = document.getElementById("mask-canvas").toDataURL("image/jpeg", 0.85);
+      if (!ed.slotKey) { closeMaskModal(); return; }
+      formMedia[ed.slotKey] = exportMaskedUrl();
       closeMaskModal(); renderSlots();
     }
     function closeMaskModal() { const m = document.getElementById("mask-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
@@ -534,6 +791,51 @@
 
     refreshTrainers();
     renderSlots();
+  </script>
+
+  <!-- 자동 얼굴 탐지: 브라우저 안에서만 실행(서버·API 키 불필요). 모델 로드 실패 시 수동 모자이크로 자동 대체 -->
+  <script type="module">
+    let faceDetectorPromise = null;
+    function getFaceDetector() {
+      if (!faceDetectorPromise) {
+        faceDetectorPromise = (async function () {
+          const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+          const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+          const build = function (delegate) {
+            return {
+              baseOptions: {
+                modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+                delegate: delegate
+              },
+              runningMode: "IMAGE",
+              minDetectionConfidence: 0.4
+            };
+          };
+          try {
+            return await vision.FaceDetector.createFromOptions(fileset, build("GPU"));
+          } catch (e) {
+            return await vision.FaceDetector.createFromOptions(fileset, build("CPU"));
+          }
+        })().catch(function (e) { faceDetectorPromise = null; throw e; });
+      }
+      return faceDetectorPromise;
+    }
+    window.SG_FACE = {
+      ready: function () { return !!faceDetectorPromise; },
+      detect: async function (source) {
+        try {
+          const det = await getFaceDetector();
+          const res = det.detect(source);
+          const list = (res && res.detections) ? res.detections : [];
+          return list.map(function (d) { return d.boundingBox; });
+        } catch (e) {
+          console.warn("[자동 얼굴 탐지] 사용할 수 없음:", (e && e.message) ? e.message : e);
+          return null;
+        }
+      }
+    };
+    // 미리 모델을 준비해 두어 업로드 시 대기 시간을 줄입니다(실패해도 페이지 동작에는 영향 없음)
+    getFaceDetector().catch(function () {});
   </script>
 </body>
 </html>
