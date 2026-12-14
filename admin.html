@@ -1077,6 +1077,14 @@
       return out;
     }
 
+    // 저장 전 1차 비식별(연락처·이메일) — 서버(Code.gs)도 같은 규칙으로 한 번 더 가립니다.
+    function maskPii(text) {
+      return String(text || '')
+        .replace(/01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}/g, "***-****-****")
+        .replace(/0\d{1,2}[-.\s]\d{3,4}[-.\s]\d{4}/g, "***-****-****")
+        .replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, "***@***");
+    }
+
     document.getElementById("admin-form").addEventListener("submit", async function(e) {
       e.preventDefault();
       const warn = document.getElementById("compliance-warn");
@@ -1110,6 +1118,7 @@
       if (!cfg.API_URL) { alert("config.js에 Code.gs API_URL을 먼저 입력해 주세요."); return; }
 
       const trSel = document.getElementById("af-trainer");
+      const safeSummary = summary.map(maskPii);
       const payload = {
         action: "save_review",
         data: {
@@ -1122,12 +1131,12 @@
           status: document.getElementById("af-status").value,
           progress_label: document.getElementById("af-progress").value,
           metrics: document.getElementById("af-metrics").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
-          headline: headline,
-          summary: summary,
-          review_text: reviewText,
-          q1: summary[0] || "",
-          q2: summary[1] || "",
-          q3: summary[2] || "",
+          headline: maskPii(headline),
+          summary: safeSummary,
+          review_text: maskPii(reviewText),
+          q1: safeSummary[0] || "",
+          q2: safeSummary[1] || "",
+          q3: safeSummary[2] || "",
           log_note: logNote,
           consent_doc: true,
           consent_review: true,
