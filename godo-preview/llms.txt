@@ -15,6 +15,7 @@
 - 캐치테이블 웨이팅: 운영 중 (온라인 링크 확인 후 연결)
 - 네이버 블로그: https://blog.naver.com/godo-official
 - 인스타그램: https://www.instagram.com/godo_seoul
+- 지도 길찾기: 네이버지도 https://map.naver.com/p/entry/place/1416198970 · 카카오맵 https://map.kakao.com/?q=%EA%B3%A0%EB%8F%84%20%EC%9D%80%ED%8F%89%EB%B3%B8%EC%A0%90 · 구글지도 https://maps.google.com/?cid=969441135498698354
 - 업종: 한식 · 돼지갈비 · 숯불구이(고기요리)
 - 결제: 제로페이, 간편결제
 
