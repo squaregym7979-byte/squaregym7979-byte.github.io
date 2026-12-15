@@ -1879,7 +1879,7 @@
         rvAll = Array.isArray(json.reviews) ? json.reviews : [];
         rvOpen = {};
         renderReviewAdmin();
-        rvStatusText(rvAll.length + "건을 불러왔습니다(숙김 후기 포함). 목록은 최신순입니다.", "ok");
+        rvStatusText(rvAll.length + "건을 불러왔습니다(숨김 후기 포함). 목록은 최신순입니다.", "ok");
       } catch (e) {
         rvStatusText("서버에 연결하지 못했습니다. 잠시 뒤 ‘🔄 목록 불러오기’를 다시 눌러 주세요.", "warn");
       } finally {
