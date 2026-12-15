@@ -109,7 +109,7 @@
         </div>
       </div>
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span class="text-[11px] text-slate-500 leading-relaxed">박스를 <b>끌면 이동</b>, <b>모서리를 끌면 크기 조절</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 해제</b>로 바뀝니다. 새 가림은 <b>➕ 블러 상자·😊 스마일 상자</b> 버튼으로만 추가되고, 사진의 빈 곳을 눌러도 상자가 생기지 않습니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
+        <span class="text-[11px] text-slate-500 leading-relaxed">가림은 상자에 꼭 맞는 <b>동그란 블러·스마일</b>로 그려집니다. 박스를 <b>끌면 이동</b>, <b>모서리를 끌면 크기 조절</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 해제</b>로 바뀝니다. 새 가림은 <b>➕ 블러 상자·😊 스마일 상자</b> 버튼으로만 추가되고, 사진의 빈 곳을 눌러도 상자가 생기지 않습니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
         <button type="button" onclick="saveMaskedImage()" class="shrink-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
       </div>
     </div>
@@ -945,7 +945,7 @@
     }
 
     // ── 가림 편집기 상태 ──
-    //  · items  : 사각 가림 항목(자동 얼굴 / 수동 상자) — mode: blur(부드러운 블러) · smile(😊 스티커) · off(해제)
+    //  · items  : 동그란 가림 항목(자동 얼굴 / 수동 상자, 상자에 내접하는 타원) — mode: blur(부드러운 블러) · smile(😊 스티커) · off(해제)
     //  · strokes: 브러시 자국(블러·블랙)과 인바디 상단 바 — 좌표 목록으로 보관해 이동·되돌리기 뒤에도 다시 그립니다
     //  · guide  : 점선·선택 테두리는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
     const MODE_LABEL = { blur: "블러", smile: "스마일", off: "해제" };
@@ -1079,15 +1079,52 @@
       ctx.drawImage(cur, 0, 0);
       return out;
     }
-    // 미리 흐리게 만든 원본(캐시)에서 영역만 잘라 그립니다 — 가장자리로 투명 픽셀이 새지 않습니다
+    // ── 가림 모양은 박스에 내접하는 타원(동그란 원형)입니다 ──
+    // 가이드·선택 테두리와 실제 블러·스마일이 모두 같은 타원을 씁니다.
+    function ellipsePath(ctx, x, y, w, h) {
+      const cx = x + w / 2, cy = y + h / 2;
+      const rx = Math.max(0.5, w / 2), ry = Math.max(0.5, h / 2);
+      ctx.beginPath();
+      if (typeof ctx.ellipse === "function") ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      else ctx.arc(cx, cy, Math.min(rx, ry), 0, Math.PI * 2);
+    }
+    // 타원 가장자리를 부드럽게 남기기 위한 임시 캔버스(렌더마다 재사용)
+    let blurScratch = null;
+    function blurScratchCtx(w, h) {
+      if (!blurScratch) blurScratch = newCanvas(w, h);
+      if (blurScratch.width !== w || blurScratch.height !== h) {
+        blurScratch.width = w; blurScratch.height = h;
+      }
+      return blurScratch.getContext("2d");
+    }
+    // 미리 흐리게 만든 원본(캐시)에서 영역만 잘라 그립니다.
+    //  · 박스 폭·높이에 내접하는 타원만 남기고(ctx.ellipse), 가장자리는 알파를 줄여 부드럽게 이어 붙입니다.
+    //  · 가장자리로 투명 픽셀이 새지 않습니다.
     function clipDrawBlurred(ctx, blurred, x, y, w, h) {
-      if (!blurred || w <= 0 || h <= 0) return;
+      if (!blurred || w <= 2 || h <= 2) return;
       const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
       const x1 = Math.min(blurred.width, Math.round(x + w)), y1 = Math.min(blurred.height, Math.round(y + h));
-      if (x1 <= x0 || y1 <= y0) return;
+      const bw = x1 - x0, bh = y1 - y0;
+      if (bw <= 1 || bh <= 1) return;
+      const s = blurScratchCtx(bw, bh);
+      s.globalCompositeOperation = "source-over";
+      s.clearRect(0, 0, bw, bh);
+      s.drawImage(blurred, x0, y0, bw, bh, 0, 0, bw, bh);
+      // 타원 모양으로 잘라 내고(내접 타원), 68%~100% 구간에서 알파를 서서히 0으로
+      s.globalCompositeOperation = "destination-in";
+      s.save();
+      s.translate(bw / 2, bh / 2);
+      s.scale(1, bh / bw);
+      const R = bw / 2;
+      const g = s.createRadialGradient(0, 0, R * 0.68, 0, 0, R);
+      g.addColorStop(0, "rgba(0,0,0,1)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      s.beginPath(); s.rect(-R, -R, R * 2, R * 2);
+      s.fillStyle = g; s.fill();
+      s.restore();
+      s.globalCompositeOperation = "source-over";
       ctx.save();
-      ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
-      ctx.drawImage(blurred, 0, 0);
+      ctx.drawImage(blurScratch, x0, y0);
       ctx.restore();
     }
     function getBlurBase() {
@@ -1126,35 +1163,23 @@
       } catch (e) { smileEmojiOK = false; }
       return smileEmojiOK;
     }
-    function roundRectPath(ctx, x, y, w, h, r) {
-      const rad = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-      ctx.beginPath();
-      ctx.moveTo(x + rad, y);
-      ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-      ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-      ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-      ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y);
-      ctx.closePath();
-    }
-    function drawSmileRect(ctx, it) {
+    // 뒤쪽 노란 사각형·테두리 없이, 투명 배경 위에 동그란 스마일 얼굴만 그립니다.
+    function drawSmileSticker(ctx, it) {
       const x = Math.round(it.x), y = Math.round(it.y);
       const w = Math.round(it.w), h = Math.round(it.h);
-      if (w < 6 || h < 6) return;
       const d = Math.min(w, h);
-      const rad = Math.max(4, Math.round(Math.min(d * 0.22, 20)));
-      ctx.save();
-      roundRectPath(ctx, x, y, w, h, rad);
-      ctx.fillStyle = "#FFDD6B"; ctx.fill();
-      ctx.lineWidth = Math.max(1, Math.round(d * 0.025));
-      ctx.strokeStyle = "#F2B705"; ctx.stroke();
+      if (d < 6) return;
       const cx = x + w / 2, cy = y + h / 2;
+      ctx.save();
       if (smileEmojiSupported()) {
-        const size = Math.round(d * 0.92);
+        // 이모지 자체가 투명 배경의 동그란 얼굴이라 배경을 깔지 않습니다
+        const size = Math.round(d * 0.98);
         ctx.font = size + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("😊", cx, cy + Math.round(d * 0.02));
       } else {
-        const R = d * 0.4;
+        // 이모지가 없는 브라우저: 같은 모양을 벡터 원형 얼굴로(배경 투명)
+        const R = d * 0.49;
         ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
         ctx.fillStyle = "#F7C948"; ctx.fill();
         ctx.lineWidth = Math.max(1.5, R * 0.07); ctx.strokeStyle = "#8A6A12"; ctx.stroke();
@@ -1239,7 +1264,7 @@
       ctx.drawImage(ed.base, 0, 0);
       ed.items.forEach(function(it) {
         if (!it || it.mode === "off") return;
-        if (it.mode === "smile") drawSmileRect(ctx, it);
+        if (it.mode === "smile") drawSmileSticker(ctx, it);
         else { const b = getBlurBase(); if (b) clipDrawBlurred(ctx, b, it.x, it.y, it.w, it.h); }
       });
       (ed.strokes || []).forEach(function(s) { drawStroke(ctx, s); });
@@ -1261,7 +1286,17 @@
         ctx.setLineDash(sel ? [] : (on ? [10, 7] : [4, 5]));
         ctx.lineWidth = lw;
         ctx.strokeStyle = sel ? "rgba(34,211,238,1)" : (on ? "rgba(251,191,36,0.95)" : "rgba(148,163,184,0.95)");
-        ctx.strokeRect(it.x, it.y, it.w, it.h);
+        // 가이드도 실제 가림과 같은 동그란(내접 타원) 모양으로 그립니다
+        ellipsePath(ctx, it.x, it.y, it.w, it.h);
+        ctx.stroke();
+        if (sel) {
+          // 선택한 상자만 옅은 사각 테두리를 함께 보여 크기 조절 위치를 알 수 있게 합니다
+          ctx.save();
+          ctx.globalAlpha = 0.32; ctx.lineWidth = Math.max(1, lw - 1);
+          ctx.setLineDash([3, 4]);
+          ctx.strokeRect(it.x, it.y, it.w, it.h);
+          ctx.restore();
+        }
         ctx.setLineDash([]);
         const label = (it.kind === "face" ? "얼굴 " : "가림 ") + (i + 1) + " · " + (MODE_LABEL[it.mode] || "블러");
         ctx.font = "800 " + fs + "px 'Pretendard', sans-serif";
