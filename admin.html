@@ -167,7 +167,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="min-w-0">
           <div class="text-xs font-extrabold text-[#D97706]">✨ 후기 글·사진 한 번에 올리기 (Gemini AI 자동 인식)</div>
-          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">카톡·메모 <b>후기 글 캡처</b>를 올리면 <b>제목 · 핵심 요약(2~3줄) · 후기 원문 · 운동 목적 · 운동 기간</b>을 자동으로 채웁니다. 인바디·식단·운동 사진은 아래 칸에 나눠 담고(여러 장 가능), 얼굴 블러 가림도 자동 적용합니다. 동의서 사진은 올리지 않아도 됩니다.</p>
+          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">카톡·메모 <b>후기 글 캡처</b>를 올리면 <b>제목 · 핵심 요약(2~3줄) · 후기 원문 · 운동 목적 · 운동 기간</b>을 자동으로 채웁니다. 인바디·식단·인증샷은 아래 칸에 나눠 담고(여러 장 가능), 얼굴 블러 가림도 자동 적용합니다. 동의서 사진은 올리지 않아도 됩니다.</p>
         </div>
         <label class="cursor-pointer shrink-0 px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-extrabold text-center">
           📤 사진·후기 캡처 업로드
@@ -479,11 +479,11 @@
     const SLOT_KEYS = ["inbody", "diet", "photo", "log"];
     // 칸별 사진 목록: { src: 가린(비식별) 이미지, orig: 원본 } — 한 칸에 여러 장 담을 수 있고, 필수 칸은 없습니다.
     const slotMedia = { inbody: [], diet: [], photo: [], log: [] };
-    const SLOT_TEXT = { inbody: "인바디", diet: "식단", photo: "운동 사진", log: "운동 일지" };
+    const SLOT_TEXT = { inbody: "인바디", diet: "식단", photo: "인증샷", log: "운동 일지" };
     const SLOT_LABELS = {
       inbody: "📊 인바디 결과지",
       diet: "🍽️ 식단 인증 사진",
-      photo: "📸 비포·애프터 / 운동 사진",
+      photo: "📸 인증샷",
       log: "📝 운동 일지 사진"
     };
 

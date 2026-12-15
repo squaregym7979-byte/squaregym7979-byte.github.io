@@ -80,7 +80,7 @@
       const tabs = [];
       if (r.consent_inbody && m.inbody) tabs.push({ key: "inbody", label: "📊 인바디" });
       if (r.consent_diet && m.diet) tabs.push({ key: "diet", label: "🍽️ 식단" });
-      if (r.consent_photo && m.photo) tabs.push({ key: "photo", label: "📸 비포·애프터" });
+      if (r.consent_photo && m.photo) tabs.push({ key: "photo", label: "📸 인증샷" });
       if (r.consent_log && m.log) tabs.push({ key: "log", label: "📝 운동 일지" });
       if (!tabs.length) return;
       const curKey = tabs.some(tb => tb.key === activeTab) ? activeTab : tabs[0].key;
@@ -169,7 +169,7 @@
     const CARD_MEDIA_DEF = [
       { k: "inbody", l: "📊 인바디" },
       { k: "diet", l: "🍽️ 식단" },
-      { k: "photo", l: "📸 비포·애프터" },
+      { k: "photo", l: "📸 인증샷" },
       { k: "log", l: "📝 운동 일지" }
     ];
     function cardMediaImages(r, key) {
