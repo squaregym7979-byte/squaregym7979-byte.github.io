@@ -237,6 +237,17 @@
         <input id="af-headline" type="text" placeholder="과장·금칙어 없이 담백한 핵심 변화" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
       </div>
 
+      <!-- 유튜브 영상 링크 (선택 사항) — 넣으면 후기 카드에서 바로 재생됩니다 -->
+      <div class="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2">
+        <div class="flex flex-wrap items-baseline justify-between gap-1">
+          <label for="af-youtube" class="font-extrabold text-slate-800">▶ 유튜브 영상 링크 (선택 사항)</label>
+          <span class="text-[10px] text-slate-500">일반 주소 · youtu.be · 쇼츠 모두 됩니다. 넣으면 전 지점 후기 카드에서 바로 재생됩니다.</span>
+        </div>
+        <input id="af-youtube" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="예: https://www.youtube.com/watch?v=XXXXXXXXXXX · https://youtu.be/XXXXXXXXXXX · https://www.youtube.com/shorts/XXXXXXXXXXX" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white" oninput="syncYoutubeField()" onchange="syncYoutubeField()" onpaste="setTimeout(syncYoutubeField,0)" onblur="syncYoutubeField()" />
+        <div id="af-youtube-status" class="text-[11px] font-bold text-slate-500 leading-relaxed"></div>
+        <div id="af-youtube-preview" class="hidden"></div>
+      </div>
+
       <div class="space-y-2 bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200">
         <div class="flex flex-wrap items-baseline justify-between gap-1">
           <div class="font-extrabold text-slate-800">핵심 요약 (2~3줄)</div>
@@ -257,6 +268,7 @@
         <div>
           <div class="font-extrabold text-slate-800">사진 자료 (네 칸 모두 선택 사항 · 한 칸에 여러 장 가능)</div>
           <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">네 칸을 다 채우지 않아도 됩니다. 올린 사진만 공개되고, 없는 항목 버튼은 홈페이지에 나오지 않습니다.</p>
+          <p class="text-[11px] font-bold text-amber-700 mt-1 leading-relaxed">🎞️ 움짤(GIF)은 움직임을 살리기 위해 원본 그대로 저장됩니다(자동 얼굴 블러·압축 생략). 얼굴이 나오는 움짤은 올리기 전에 직접 확인해 주세요.</p>
         </div>
         <div id="upload-slots" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
         <div>
@@ -439,10 +451,14 @@
       document.getElementById("upload-slots").innerHTML = SLOT_KEYS.map(function (k) {
         const list = slotMedia[k] || [];
         const thumbs = list.map(function (item, i) {
+          const gif = !!item.isGif;
+          const editBtn = gif
+            ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold" title="움짤(GIF) 원본 유지 — 자동 얼굴 블러·재인코딩 생략">🎞️ 원본</span>`
+            : `<button type="button" onclick="openMask('${k}',${i})" class="px-1.5 py-0.5 rounded bg-[#0F172A] text-white text-[10px] font-bold">편집</button>`;
           return `<div class="shrink-0">
             <img src="${item.src}" alt="${SLOT_TEXT[k]} 사진 ${i + 1}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" />
             <div class="flex items-center gap-1 mt-1">
-              <button type="button" onclick="openMask('${k}',${i})" class="px-1.5 py-0.5 rounded bg-[#0F172A] text-white text-[10px] font-bold">편집</button>
+              ${editBtn}
               <button type="button" onclick="removeSlotImage('${k}',${i})" class="px-1.5 py-0.5 rounded border border-red-200 bg-white text-red-600 text-[10px] font-bold">삭제</button>
             </div>
           </div>`;
@@ -494,11 +510,28 @@
       if (!files.length) return;
       for (let i = 0; i < files.length; i++) {
         const dataUrl = await readFileAsDataUrl(files[i]);
+        // 움짤(GIF)은 애니메이션을 살리기 위해 원본 dataUrl 그대로 담습니다(캔버스 리사이즈·JPEG 재인코딩·자동 얼굴 블러 생략).
+        if (isGifFile(files[i]) || isGifDataUrl(dataUrl)) {
+          slotMedia[k].push({ src: dataUrl, orig: dataUrl, isGif: true });
+          renderSlots();
+          if (files.length === 1) setBatchStatus("움짤(GIF)은 움직임을 살리기 위해 원본 그대로 담았습니다. 자동 얼굴 블러는 적용되지 않으니 얼굴 노출을 직접 확인해 주세요.", "warn");
+          continue;
+        }
         const masked = await autoMaskForSlot(dataUrl, k);
         slotMedia[k].push({ src: masked.dataUrl, orig: dataUrl });
         renderSlots();
         if (files.length === 1) openMask(k, slotMedia[k].length - 1);
       }
+    }
+
+    // ── 움짤(GIF) 판별: 파일 MIME·확장자, dataUrl MIME 양쪽으로 확인 ──
+    function isGifFile(file) {
+      const name = String((file && file.name) || "").toLowerCase();
+      const type = String((file && file.type) || "").toLowerCase();
+      return type === "image/gif" || /\.gif$/.test(name);
+    }
+    function isGifDataUrl(dataUrl) {
+      return /^data:image\/gif[;,]/i.test(String(dataUrl || ""));
     }
 
     // ── 사진 여러 장 일괄 업로드 → AI 자동 분류 · 자동 배치 · 자동 블러 가림 ──
@@ -567,6 +600,12 @@
     async function processBatchFile(file) {
       const dataUrl = await readFileAsDataUrl(file);
       const mime = file.type || "image/jpeg";
+      // 0) 움짤(GIF)은 AI 분류·자동 얼굴 블러·재인코딩을 건너뛰고 원본 그대로 운동 사진 칸에 담습니다.
+      if (isGifFile(file) || isGifDataUrl(dataUrl)) {
+        slotMedia.photo.push({ src: dataUrl, orig: dataUrl, isGif: true });
+        renderSlots();
+        return { result: "placed", detail: "움짤(GIF) 원본 그대로 → " + SLOT_TEXT.photo + " 칸(가림 생략 · 칸 이동으로 위치 변경 가능)" };
+      }
       // 1) AI 자동 분류 (Code.gs classify_image)
       let cls = null, aiErr = "";
       if (cfg.API_URL) {
@@ -800,6 +839,10 @@
       const list = slotMedia[k] || [];
       const item = list[index];
       if (!item) return;
+      if (item.isGif) {
+        alert("움짤(GIF)은 움직임을 살리기 위해 원본 그대로 저장됩니다.\n가림 편집은 지원하지 않으니, 얼굴이 나오는 움짤은 올리기 전에 확인해 주세요.");
+        return;
+      }
       const dataUrl = item.orig || item.src;
       const token = ++ed.token;
       ed.slotKey = k; ed.slotIndex = index; ed.tool = "blur"; ed.history = []; ed.drawing = false;
@@ -1394,6 +1437,55 @@
         .replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, "***@***");
     }
 
+    // ── 유튜브 영상 링크: 일반 watch · youtu.be · 쇼츠(shorts) · embed · live 주소에서 영상 ID만 뽑습니다 ──
+    function sgYoutubeId(value) {
+      const s = String(value || "").trim();
+      if (!s) return "";
+      const m = s.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+      if (m) return m[1];
+      return /^[A-Za-z0-9_-]{11}$/.test(s) ? s : "";
+    }
+    function sgIsShortLink(value) { return /\/shorts\//i.test(String(value || "")); }
+    // 저장 payload 에 넣을 주소: 유효한 영상 주소만 남기고, ID만 적었으면 일반 주소로 바꿉니다.
+    function youtubeUrlValue() {
+      const input = document.getElementById("af-youtube");
+      const raw = input ? input.value.trim() : "";
+      if (!raw) return "";
+      const id = sgYoutubeId(raw);
+      if (!id) return "";
+      return /^https?:\/\//i.test(raw) ? raw : "https://www.youtube.com/watch?v=" + id;
+    }
+    // 입력하는 즉시 영상 ID·화면 형식(가로·세로)을 확인해 보여 줍니다.
+    function syncYoutubeField() {
+      const input = document.getElementById("af-youtube");
+      const status = document.getElementById("af-youtube-status");
+      const preview = document.getElementById("af-youtube-preview");
+      if (!input || !status || !preview) return;
+      const raw = input.value.trim();
+      preview.className = "hidden";
+      preview.innerHTML = "";
+      if (!raw) { status.textContent = ""; status.className = "text-[11px] font-bold text-slate-500 leading-relaxed"; return; }
+      const id = sgYoutubeId(raw);
+      if (!id) {
+        status.textContent = "⚠️ 유튜브 영상 주소를 확인해 주세요. (youtube.com/watch?v=… · youtu.be/… · youtube.com/shorts/…)";
+        status.className = "text-[11px] font-bold text-red-600 leading-relaxed";
+        return;
+      }
+      const short = sgIsShortLink(raw);
+      status.textContent = "✅ 영상 ID " + id + " · " + (short ? "세로(쇼츠) 화면" : "가로 16:9 화면") + "으로 후기 카드에서 바로 재생됩니다.";
+      status.className = "text-[11px] font-bold text-emerald-700 leading-relaxed";
+      preview.className = "flex items-center gap-2 pt-1";
+      preview.innerHTML = '<img src="https://i.ytimg.com/vi/' + id + '/hqdefault.jpg" alt="유튜브 영상 미리보기" class="' +
+        (short ? "h-24 w-auto" : "w-32 h-auto") + ' rounded-lg border border-slate-300" loading="lazy" onerror="this.style.display=\'none\'" />' +
+        '<span class="text-[11px] font-bold text-slate-600">미리보기 · 영상 ID ' + id + '</span>';
+    }
+    function clearYoutubeField() {
+      const input = document.getElementById("af-youtube");
+      if (!input) return;
+      input.value = "";
+      syncYoutubeField();
+    }
+
     document.getElementById("admin-form").addEventListener("submit", async function(e) {
       e.preventDefault();
       const warn = document.getElementById("compliance-warn");
@@ -1458,7 +1550,8 @@
           diet_img: (slotMedia.diet[0] || {}).src || "",
           photo_img: (slotMedia.photo[0] || {}).src || "",
           log_img: (slotMedia.log[0] || {}).src || "",
-          gallery: galleryExtras()
+          gallery: galleryExtras(),
+          youtube_url: youtubeUrlValue()
         }
       };
 
@@ -1471,6 +1564,7 @@
           document.getElementById("af-summary").value = "";
           document.getElementById("af-review").value = "";
           document.getElementById("af-review-text-in").value = "";
+          clearYoutubeField();
           captureList.length = 0;
           renderCaptures();
           SLOT_KEYS.forEach(function (k) { slotMedia[k] = []; });
