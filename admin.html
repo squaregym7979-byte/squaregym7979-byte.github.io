@@ -1428,12 +1428,13 @@
     }
 
     // 점선·선택 테두리·모서리 손잡이는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
+    //  2026-12-16 정영록 님 요청: 상자 위에 붙던 글자 라벨·설명 칩(⬛ 가림 · 🌫️ 블러 · 😊 스마일)은 그리지 않습니다.
+    //  실제 가림 효과 · 얇은 선택 테두리 · 모서리 손잡이만 보입니다(좌표·저장 로직은 그대로).
     function renderGuides() {
       const g = document.getElementById("mask-guide");
       if (!g || !ed.base) return;
       const ctx = g.getContext("2d");
       ctx.clearRect(0, 0, g.width, g.height);
-      const fs = Math.max(10, Math.round(g.width * 0.018));
       ed.items.forEach(function(it, i) {
         const on = it.mode !== "off";
         const sel = (i === ed.sel);
@@ -1454,15 +1455,6 @@
           ctx.restore();
         }
         ctx.setLineDash([]);
-        const label = itemName(it, i) + " · " + (MODE_LABEL[it.mode] || "블러");
-        ctx.font = "800 " + fs + "px 'Pretendard', sans-serif";
-        const tw = ctx.measureText(label).width;
-        const ph = Math.round(fs * 1.55), pad = Math.round(fs * 0.45);
-        const ly = it.y - ph - 2 >= 0 ? it.y - ph - 2 : it.y + 2;
-        ctx.fillStyle = sel ? "rgba(34,211,238,1)" : (on ? "rgba(251,191,36,0.95)" : "rgba(148,163,184,0.95)");
-        ctx.fillRect(it.x, ly, Math.min(tw + pad * 2, Math.max(0, g.width - it.x)), ph);
-        ctx.fillStyle = "#0F172A";
-        ctx.fillText(label, it.x + pad, ly + Math.round(fs * 1.12));
         if (sel) {
           const hs = Math.max(4, Math.round(g.width * 0.007));
           [[it.x, it.y], [it.x + it.w, it.y], [it.x, it.y + it.h], [it.x + it.w, it.y + it.h]].forEach(function(pt) {
