@@ -66,14 +66,15 @@
         <button type="button" onclick="closeMaskModal()" aria-label="닫기" class="shrink-0 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 font-bold">✕</button>
       </div>
 
-      <!-- 상단 툴바: 모바일 2열 · 넓은 화면 4열 균일 격자 -->
-      <div id="mm-toolbar" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+      <!-- 상단 툴바: 모바일 2열 · 넓은 화면 3열(3×3) 균일 격자 -->
+      <div id="mm-toolbar" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
         <button type="button" id="tool-blur" onclick="setMaskTool('blur')" title="누르면 직접 문질러 칠하는 모드가 켜집니다(한 번 더 누르면 꺼짐)" class="mm-btn">🖌️ 블러 브러시</button>
         <button type="button" id="tool-box" onclick="setMaskTool('box')" title="누르면 검정으로 문질러 칠하는 모드가 켜집니다(한 번 더 누르면 꺼짐)" class="mm-btn">🖌️ 블랙 브러시</button>
         <button type="button" onclick="addMaskItem('blur')" class="mm-btn">➕ 블러 상자</button>
         <button type="button" onclick="addMaskItem('smile')" class="mm-btn">😊 스마일 상자</button>
         <button type="button" onclick="autoMaskFaces()" class="mm-btn">🙂 얼굴 자동 인식</button>
-        <button type="button" onclick="autoMaskInbodyHeader()" class="mm-btn">🛡️ 인바디 상단</button>
+        <button type="button" onclick="autoMaskInbodyHeader()" title="인바디 결과지의 이름·회원번호 칸에만 작은 가림 상자를 놓습니다" class="mm-btn">🛡️ 인바디 이름칸</button>
+        <button type="button" id="tool-zoom" onclick="cycleMaskZoom()" title="누를 때마다 1배 → 1.5배 → 2배 → 1배로 확대합니다. 확대 상태에서는 사진 바깥 빈 곳을 끌면 화면이 움직입니다" class="mm-btn col-span-2 sm:col-span-1">🔍 확대 1x</button>
         <button type="button" onclick="undoMask()" class="mm-btn">↩️ 되돌리기</button>
         <button type="button" onclick="resetMaskCanvas()" class="mm-btn">🔄 초기화</button>
       </div>
@@ -87,6 +88,7 @@
           <div class="flex shrink-0 items-center gap-1">
             <button type="button" onclick="setItemMode('blur')" id="mm-mode-blur" class="mm-chip">🌀 블러</button>
             <button type="button" onclick="setItemMode('smile')" id="mm-mode-smile" class="mm-chip">😊 스마일</button>
+            <button type="button" onclick="setItemMode('cover')" id="mm-mode-cover" class="mm-chip">⬛ 가림</button>
             <button type="button" onclick="setItemMode('off')" id="mm-mode-off" class="mm-chip">⭕ 해제</button>
           </div>
         </div>
@@ -102,14 +104,15 @@
         </div>
       </div>
 
-      <div class="bg-slate-900 rounded-xl p-2 flex justify-center overflow-hidden">
-        <div class="relative inline-block max-w-full leading-none">
-          <canvas id="mask-canvas" class="block max-w-full max-h-[52vh] rounded-lg cursor-crosshair touch-none"></canvas>
+      <!-- 확대(1x·1.5x·2x) 시 안쪽 스테이지가 스크롤됩니다 -->
+      <div id="mm-stage" class="bg-slate-900 rounded-xl p-2 overflow-auto">
+        <div id="mm-frame" class="relative leading-none" style="margin:0 auto">
+          <canvas id="mask-canvas" class="block rounded-lg cursor-crosshair touch-none"></canvas>
           <canvas id="mask-guide" class="absolute inset-0 w-full h-full rounded-lg pointer-events-none"></canvas>
         </div>
       </div>
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span class="text-[11px] text-slate-500 leading-relaxed">가림은 상자에 꼭 맞는 <b>동그란 블러·스마일</b>로 그려집니다. 박스를 <b>끌면 이동</b>, <b>모서리를 끌면 크기 조절</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 해제</b>로 바뀝니다. 새 가림은 <b>➕ 블러 상자·😊 스마일 상자</b> 버튼으로만 추가되고, 사진의 빈 곳을 눌러도 상자가 생기지 않습니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
+        <span class="text-[11px] text-slate-500 leading-relaxed">가림은 상자에 꼭 맞는 <b>동그란 블러·스마일</b> 또는 <b>⬛ 사각 가림</b>으로 그려집니다. 박스를 <b>끌면 이동</b>, <b>모서리를 끌면 크기 조절</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 가림 ↔ 해제</b>로 바뀝니다. 새 가림은 <b>➕ 블러 상자·😊 스마일 상자</b> 버튼으로만 추가되고, 사진의 빈 곳을 눌러도 상자가 생기지 않습니다. <b>🔍 확대</b>로 1배 → 1.5배 → 2배까지 키워 작은 글씨를 확인할 수 있고, 확대 상태에서는 사진 바깥 빈 곳을 끌면 화면이 이동합니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
         <button type="button" onclick="saveMaskedImage()" class="shrink-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
       </div>
     </div>
@@ -562,7 +565,29 @@
     //  · 레이어 구조: base(원본 축소본) → 가림 항목(블러·스마일) → 브러시 자국 → guide(점선·선택 테두리, 저장 안 됨)
     //  · 자동 탐지(MediaPipe FaceDetector)는 브라우저 안에서만 돌고 서버·API 키가 필요 없습니다.
     let ed = { slotKey: null, slotIndex: null, tool: "blur", brushArmed: false, history: [], drawing: false, img: null,
-               base: null, blurBase: null, items: [], autoItems: [], strokes: [], live: null, sel: -1, token: 0 };
+               base: null, blurBase: null, items: [], autoItems: [], strokes: [], live: null, sel: -1, token: 0,
+               zoom: 1, inbodyDefault: null };
+
+    // 인바디 결과지는 작은 숫자가 많아 일반 사진(800px)보다 큰 해상도·높은 품질로 보관합니다.
+    const INBODY_MAX_W = 1600;      // 결과지를 이 폭까지만 줄입니다(원본이 더 작으면 그대로)
+    const INBODY_JPEG_Q = 0.92;     // 이름·수치가 뭉개지지 않는 저장 품질
+    const PHOTO_MAX_W = 800;
+    const PHOTO_JPEG_Q = 0.85;
+    function slotMaxWidth(k) { return k === "inbody" ? INBODY_MAX_W : PHOTO_MAX_W; }
+    function slotJpegQuality(k) { return k === "inbody" ? INBODY_JPEG_Q : PHOTO_JPEG_Q; }
+
+    // 인바디 결과지 상단 좌측~중앙의 이름·회원번호(ID·연락처) 칸 자리.
+    //  · 예전처럼 상단 14% 전체를 검게 덮지 않고, 이 칸에만 얇고 작은 가림 상자를 기본으로 놓습니다.
+    //  · 사용자가 그대로 끌어 옮기거나 모서리로 크기를 바꾸고, 삭제할 수도 있습니다.
+    function inbodyNameBox(W, H) {
+      const w = Math.max(24, Math.round(W * 0.47));
+      const h = Math.max(12, Math.round(H * 0.07));
+      return { x: Math.round(W * 0.04), y: Math.round(H * 0.065), w: w, h: h };
+    }
+    function newInbodyItem(W, H) {
+      const b = inbodyNameBox(W, H);
+      return { x: b.x, y: b.y, w: b.w, h: b.h, w0: b.w, h0: b.h, mode: "cover", kind: "inbody" };
+    }
 
     function newCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
     function mmStatus(text, kind) {
@@ -707,9 +732,10 @@
       renderSlots();
       const why = cls ? (SLOT_TEXT[target] + " 칸에 추가") : ("자동 분류 실패 → " + SLOT_TEXT[target] + " 칸(확인 필요)");
       const faceTxt = masked.faces.length ? ("얼굴 " + masked.faces.length + "곳 블러") : "가림 처리(얼굴 미탐지)";
-      return { result: "placed", detail: why + " · " + faceTxt + (target === "inbody" ? " · 상단 가림" : "") + (aiErr ? " · AI 미작동: " + aiErr : "") };
+      return { result: "placed", detail: why + " · " + faceTxt + (target === "inbody" ? " · 이름칸 가림" : "") + (aiErr ? " · AI 미작동: " + aiErr : "") };
     }
-    // 칸에 담을 때 자동 가림: 얼굴 탐지 → 부드러운 블러, 인바디는 상단 가림까지 (편집 화면에서는 개별 해제·스마일 전환 가능)
+    // 칸에 담을 때 자동 가림: 얼굴 탐지 → 부드러운 블러, 인바디는 이름·회원번호 칸만 작은 가림 상자
+    //  (편집 화면에서는 상자를 끌어 옮기거나 개별 해제·스마일·블러로 바꿀 수 있음)
     async function autoMaskForSlot(dataUrl, slotKey) {
       const img = await new Promise(function(resolve, reject) {
         const im = new Image();
@@ -717,7 +743,8 @@
         im.onerror = function() { reject(new Error("이미지를 열지 못했습니다.")); };
         im.src = dataUrl;
       });
-      const scale = img.width > 800 ? 800 / img.width : 1;
+      const maxW = slotMaxWidth(slotKey);
+      const scale = img.width > maxW ? maxW / img.width : 1;
       const W = Math.max(1, Math.round(img.width * scale));
       const H = Math.max(1, Math.round(img.height * scale));
       const base = newCanvas(W, H);
@@ -733,8 +760,8 @@
         if (boxes) faces = normalizeFaces(boxes, W, H);
       }
       faces.forEach(function(f) { blurRegionOnto(ctx, base, f.x, f.y, f.w, f.h); });
-      if (slotKey === "inbody") paintInbodyHeader(ctx, W, H);
-      return { dataUrl: out.toDataURL("image/jpeg", 0.85), faces: faces };
+      if (slotKey === "inbody") drawCoverItem(ctx, newInbodyItem(W, H));
+      return { dataUrl: out.toDataURL("image/jpeg", slotJpegQuality(slotKey)), faces: faces };
     }
     // ── 후기 캡처를 모아 한 후기로 이어 붙이기(카톡 전체보기 2~3장) ──
     const captureList = [];   // { dataUrl, mime, name } — 올린 순서 유지
@@ -960,12 +987,21 @@
     }
 
     // ── 가림 편집기 상태 ──
-    //  · items  : 동그란 가림 항목(자동 얼굴 / 수동 상자, 상자에 내접하는 타원) — mode: blur(부드러운 블러) · smile(😊 스티커) · off(해제)
-    //  · strokes: 브러시 자국(블러·블랙)과 인바디 상단 바 — 좌표 목록으로 보관해 이동·되돌리기 뒤에도 다시 그립니다
+    //  · items  : 가림 항목(자동 얼굴 / 인바디 이름·번호 칸 / 수동 상자) — mode: blur(부드러운 블러) · smile(😊 스티커) · cover(⬛ 사각 가림) · off(해제)
+    //  · strokes: 브러시 자국(블러·블랙) — 좌표 목록으로 보관해 이동·되돌리기 뒤에도 다시 그립니다
     //  · guide  : 점선·선택 테두리는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
-    const MODE_LABEL = { blur: "블러", smile: "스마일", off: "해제" };
+    const MODE_LABEL = { blur: "블러", smile: "스마일", cover: "가림", off: "해제" };
+    const MODE_CYCLE = ["blur", "smile", "cover", "off"];
 
     function selectedItem() { return (ed.sel >= 0 && ed.items[ed.sel]) ? ed.items[ed.sel] : null; }
+
+    // 가림 항목 이름: 자동으로 찾은 얼굴 / 인바디 이름·번호 칸 / 사용자가 놓은 상자
+    function itemName(it, i) {
+      if (!it) return "";
+      if (it.kind === "face") return "얼굴 " + (i + 1);
+      if (it.kind === "inbody") return "이름·번호 칸 " + (i + 1);
+      return "가림 상자 " + (i + 1);
+    }
 
     function openMask(k, index) {
       const list = slotMedia[k] || [];
@@ -980,25 +1016,35 @@
       ed.slotKey = k; ed.slotIndex = index; ed.tool = "blur"; ed.brushArmed = false; ed.history = []; ed.drawing = false;
       ed.base = null; ed.blurBase = null; ed.img = null;
       ed.items = []; ed.autoItems = []; ed.strokes = []; ed.live = null; ed.sel = -1;
-      syncToolButtons(); renderItemBar();
+      ed.zoom = 1; ed.inbodyDefault = null;
+      syncToolButtons(); renderItemBar(); updateZoomBtn();
       const img = new Image();
       img.onload = function() {
         if (token !== ed.token) return;
         ed.img = img;
         const c = document.getElementById("mask-canvas");
         const g = document.getElementById("mask-guide");
-        const scale = img.width > 800 ? 800 / img.width : 1;
+        const maxW = slotMaxWidth(k);
+        const scale = img.width > maxW ? maxW / img.width : 1;
         const W = Math.max(1, Math.round(img.width * scale));
         const H = Math.max(1, Math.round(img.height * scale));
         c.width = W; c.height = H; g.width = W; g.height = H;
         ed.base = newCanvas(W, H);
         ed.base.getContext("2d").drawImage(img, 0, 0, W, H);
         ed.blurBase = null;
+        // 인바디는 이름·회원번호 칸에만 얇고 작은 가림 상자를 기본으로 놓습니다(끌어 옮기기·크기 조절·삭제 가능)
+        if (k === "inbody") {
+          const def = newInbodyItem(W, H);
+          ed.inbodyDefault = Object.assign({}, def);
+          ed.items = [Object.assign({}, def)];
+          ed.sel = 0;
+        }
         document.getElementById("mm-title").textContent = SLOT_LABELS[k] + " 비식별 가리기";
         const m = document.getElementById("mask-modal");
         m.classList.remove("hidden"); m.classList.add("flex");
+        applyMaskZoom();
         mmStatus("얼굴을 찾는 중입니다…", "info");
-        renderMask();
+        renderMask(); renderItemBar();
         pushHist();
         bindMaskPointer(c);
         // 업로드 직후 자동 얼굴 탐지 → 블러 선적용 (실패·미탐지 시에도 수동 브러시는 그대로 동작)
@@ -1013,14 +1059,15 @@
     // 얼굴 탐지 → 자동 블러 적용, 찾은 얼굴 수 반환(실패·미탐지 0)
     async function detectAndMaskFaces(token) {
       if (!ed.base) return 0;
+      const inbodyHint = "인바디 결과지라 이름·회원번호 칸만 작은 가림 상자로 가려 두었습니다. 상자를 끌어 옮기거나 모서리로 크기를 맞춰 주세요.";
       const api = window.SG_FACE;
-      if (!api) { mmStatus("자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", "warn"); return 0; }
+      if (!api) { mmStatus(ed.slotKey === "inbody" ? inbodyHint : "자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", ed.slotKey === "inbody" ? "ok" : "warn"); return 0; }
       let boxes = null;
       try { boxes = await api.detect(ed.base); } catch (e) { boxes = null; }
       if (token !== ed.token || !ed.base) return 0;
-      if (boxes === null) { mmStatus("자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", "warn"); return 0; }
+      if (boxes === null) { mmStatus(ed.slotKey === "inbody" ? inbodyHint : "자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", ed.slotKey === "inbody" ? "ok" : "warn"); return 0; }
       const items = normalizeFaces(boxes);
-      if (!items.length) { mmStatus("자동으로 찾은 얼굴이 없습니다. 필요하면 ‘➕ 블러 상자’나 브러시로 직접 가려 주세요.", "info"); return 0; }
+      if (!items.length) { mmStatus(ed.slotKey === "inbody" ? inbodyHint : "자동으로 찾은 얼굴이 없습니다. 필요하면 ‘➕ 블러 상자’나 브러시로 직접 가려 주세요.", "info"); return 0; }
       // 새로 찾은 얼굴로 교체 (수동으로 만든 상자·브러시 자국은 유지)
       const manual = ed.items.filter(function(it) { return it.kind !== "face"; });
       ed.items = manual.concat(items);
@@ -1102,6 +1149,36 @@
       ctx.beginPath();
       if (typeof ctx.ellipse === "function") ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       else ctx.arc(cx, cy, Math.min(rx, ry), 0, Math.PI * 2);
+    }
+    // ── ⬛ 사각 가림: 인바디 이름·번호 칸처럼 글자 줄을 통째로 덮어야 할 때 씁니다 ──
+    //  · 블러·스마일은 상자에 내접하는 타원이라 가로로 긴 칸의 모서리 글자가 남습니다.
+    //    가림 상자는 상자 모양 그대로 사각으로 채워 글자가 남지 않습니다.
+    function coverRadius(it) {
+      return Math.max(0, Math.min(10, Math.round(Math.min(it.w, it.h) * 0.3)));
+    }
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const rr = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") { ctx.roundRect(x, y, w, h, rr); return; }
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr); ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr); ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+    }
+    function drawCoverItem(ctx, it) {
+      if (!ctx || !it || it.w <= 0 || it.h <= 0) return;
+      ctx.save();
+      ctx.fillStyle = "#0F172A";
+      roundRectPath(ctx, Math.round(it.x), Math.round(it.y), Math.round(it.w), Math.round(it.h), coverRadius(it));
+      ctx.fill();
+      ctx.restore();
+    }
+    // 가이드·선택 테두리도 실제 가림과 같은 모양으로 그립니다(타원 또는 사각)
+    function itemPath(ctx, it) {
+      if (it.mode === "cover") roundRectPath(ctx, it.x, it.y, it.w, it.h, coverRadius(it));
+      else ellipsePath(ctx, it.x, it.y, it.w, it.h);
     }
     // 타원 가장자리를 부드럽게 남기기 위한 임시 캔버스(렌더마다 재사용)
     let blurScratch = null;
@@ -1252,17 +1329,6 @@
     }
     function drawStroke(ctx, s) {
       if (!s) return;
-      if (s.tool === "bar" && s.rect) {
-        const r = s.rect;
-        ctx.save();
-        ctx.fillStyle = "#0F172A"; ctx.fillRect(r.x, r.y, r.w, r.h);
-        ctx.fillStyle = "#FBBF24";
-        ctx.font = "bold " + Math.max(12, Math.round(r.h * 0.34)) + "px 'Pretendard', sans-serif";
-        ctx.textBaseline = "middle";
-        ctx.fillText("개인정보 비식별 가림 처리됨", Math.max(12, Math.round(r.w * 0.02)), Math.round(r.h * 0.52));
-        ctx.restore();
-        return;
-      }
       if (!s.pts || !s.pts.length) return;
       ctx.save();
       ctx.beginPath();
@@ -1313,6 +1379,7 @@
       ed.items.forEach(function(it) {
         if (!it || it.mode === "off") return;
         if (it.mode === "smile") drawSmileSticker(ctx, it);
+        else if (it.mode === "cover") drawCoverItem(ctx, it);
         else { const b = getBlurBase(); if (b) clipDrawBlurred(ctx, b, it.x, it.y, it.w, it.h); }
       });
       (ed.strokes || []).forEach(function(s) { drawStroke(ctx, s); });
@@ -1334,8 +1401,8 @@
         ctx.setLineDash(sel ? [] : (on ? [10, 7] : [4, 5]));
         ctx.lineWidth = lw;
         ctx.strokeStyle = sel ? "rgba(34,211,238,1)" : (on ? "rgba(251,191,36,0.95)" : "rgba(148,163,184,0.95)");
-        // 가이드도 실제 가림과 같은 동그란(내접 타원) 모양으로 그립니다
-        ellipsePath(ctx, it.x, it.y, it.w, it.h);
+        // 가이드도 실제 가림과 같은 모양(타원 또는 사각 가림)으로 그립니다
+        itemPath(ctx, it);
         ctx.stroke();
         if (sel) {
           // 선택한 상자만 옅은 사각 테두리를 함께 보여 크기 조절 위치를 알 수 있게 합니다
@@ -1346,7 +1413,7 @@
           ctx.restore();
         }
         ctx.setLineDash([]);
-        const label = (it.kind === "face" ? "얼굴 " : "가림 ") + (i + 1) + " · " + (MODE_LABEL[it.mode] || "블러");
+        const label = itemName(it, i) + " · " + (MODE_LABEL[it.mode] || "블러");
         ctx.font = "800 " + fs + "px 'Pretendard', sans-serif";
         const tw = ctx.measureText(label).width;
         const ph = Math.round(fs * 1.55), pad = Math.round(fs * 0.45);
@@ -1366,13 +1433,14 @@
       });
     }
 
-    // 이동·크기 조절·탭 전환·브러시를 포인터 하나로 처리합니다.
+    // 이동·크기 조절·탭 전환·브러시·확대 이동을 포인터 하나로 처리합니다.
     //  · 사진의 빈 곳을 누르거나 끌어도 새 블러/스마일 박스가 생기지 않습니다
     //    (새 가림은 '➕ 블러 상자'·'😊 스마일 상자' 버튼을 눌렀을 때만 추가).
-    //  · 상자는 끌어 이동, 모서리(손잡이)를 끌어 크기 조절, 짧게 누르면 블러↔스마일↔해제.
+    //  · 상자는 끌어 이동, 모서리(손잡이)를 끌어 크기 조절, 짧게 누르면 블러↔스마일↔가림↔해제.
     //  · 브러시로 직접 칠하기는 위 브러시 도구를 눌러 켜 두었을 때만 동작합니다(터치 오작동 방지).
+    //  · 확대(1.5x·2x) 상태에서 빈 곳을 끌면 스크롤을 움직여 사진을 이동합니다.
     function bindMaskPointer(c) {
-      let start = null, action = null, hit = -1, startRect = null, corner = "", moved = false;
+      let start = null, action = null, hit = -1, startRect = null, corner = "", moved = false, panStart = null;
       const pt = function(e) {
         const r = c.getBoundingClientRect();
         return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
@@ -1404,7 +1472,7 @@
         e.preventDefault();
         try { c.setPointerCapture(e.pointerId); } catch (err) {}
         const p = pt(e);
-        start = p; moved = false; ed.drawing = false; corner = "";
+        start = p; moved = false; ed.drawing = false; corner = ""; panStart = null;
         hit = itemAt(p);
         if (hit >= 0) {
           const it = ed.items[hit];
@@ -1417,6 +1485,13 @@
           action = "paint";
           ed.sel = -1; renderItemBar(); renderGuides();
           startStroke(p);
+        } else if ((ed.zoom || 1) > 1) {
+          // 확대 상태: 빈 곳을 끌면 스크롤을 움직여 사진을 이동합니다(모바일 포함)
+          action = "pan";
+          const st = document.getElementById("mm-stage");
+          panStart = st ? { left: st.scrollLeft, top: st.scrollTop, x: e.clientX, y: e.clientY } : null;
+          c.style.cursor = "grab";
+          if (ed.sel !== -1) { ed.sel = -1; renderItemBar(); renderGuides(); }
         } else {
           // 빈 곳을 눌렀을 때: 새 상자를 만들지 않고 선택만 해제합니다.
           action = "none";
@@ -1426,6 +1501,16 @@
       c.onpointermove = function(e) {
         if (!start || !action || action === "none") return;
         e.preventDefault();
+        if (action === "pan") {
+          if (!panStart) return;
+          const st = document.getElementById("mm-stage");
+          if (st) {
+            st.scrollLeft = panStart.left - (e.clientX - panStart.x);
+            st.scrollTop = panStart.top - (e.clientY - panStart.y);
+          }
+          if (!moved && Math.hypot(e.clientX - panStart.x, e.clientY - panStart.y) > 4) moved = true;
+          return;
+        }
         const p = pt(e);
         if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 5) return;
         moved = true;
@@ -1462,7 +1547,7 @@
         if (!start) return;
         const p = pt(e);
         const wasMove = moved, wasAction = action, wasHit = hit;
-        start = null; action = null; startRect = null; moved = false; hit = -1; corner = ""; ed.drawing = false; ed.live = null;
+        start = null; action = null; startRect = null; moved = false; hit = -1; corner = ""; ed.drawing = false; ed.live = null; panStart = null;
         c.style.cursor = ed.brushArmed ? "crosshair" : "default";
         if (wasAction === "paint") {
           if (!wasMove) addStrokePoint(p);   // 한 점만 찍어도 그 자리를 가립니다
@@ -1470,13 +1555,16 @@
         } else if (wasAction === "drag") {
           if (!wasMove) { cycleItem(wasHit); }
           else { renderMask(); }
+        } else if (wasAction === "pan") {
+          if (!wasMove) mmStatus("확대한 사진은 빈 곳을 끌면 움직입니다. 상자를 누르면 선택됩니다.", "info");
+          renderMask();
         } else {
           renderMask();
         }
         renderItemBar();
       };
       c.onpointerup = finish;
-      c.onpointercancel = function() { start = null; action = null; startRect = null; moved = false; hit = -1; corner = ""; ed.drawing = false; ed.live = null; renderMask(); };
+      c.onpointercancel = function() { start = null; action = null; startRect = null; moved = false; hit = -1; corner = ""; ed.drawing = false; ed.live = null; panStart = null; c.style.cursor = ed.brushArmed ? "crosshair" : "default"; renderMask(); };
     }
 
     // ── 항목 조작: 선택 · 탭 전환 · 모드 변경 · 크기 · 삭제 ──
@@ -1489,10 +1577,11 @@
       const it = ed.items[i];
       if (!it) return;
       pushHist();
-      it.mode = it.mode === "blur" ? "smile" : (it.mode === "smile" ? "off" : "blur");
+      const at = MODE_CYCLE.indexOf(it.mode);
+      it.mode = MODE_CYCLE[(at + 1) % MODE_CYCLE.length];
       ed.sel = i;
       renderMask(); renderItemBar();
-      mmStatus((it.kind === "face" ? "얼굴 " : "가림 ") + (i + 1) + " — " + (MODE_LABEL[it.mode] || "블러") +
+      mmStatus(itemName(it, i) + " — " + (MODE_LABEL[it.mode] || "블러") +
         (it.mode === "off" ? "로 껐습니다(확정 시 이 부분은 가려지지 않습니다)." : "로 바꿨습니다.") +
         " 한 번 더 누르면 다음 상태로 넘어갑니다.", it.mode === "off" ? "warn" : "ok");
     }
@@ -1500,9 +1589,9 @@
       const it = selectedItem();
       if (!it) return;
       pushHist();
-      it.mode = (mode === "smile" || mode === "off") ? mode : "blur";
+      it.mode = (mode === "smile" || mode === "cover" || mode === "off") ? mode : "blur";
       renderMask(); renderItemBar();
-      mmStatus((it.kind === "face" ? "얼굴 " : "가림 ") + (ed.sel + 1) + "을 " + (MODE_LABEL[it.mode] || "블러") + "(으)로 바꿨습니다.", it.mode === "off" ? "warn" : "ok");
+      mmStatus(itemName(it, ed.sel) + "을 " + (MODE_LABEL[it.mode] || "블러") + "(으)로 바꿨습니다.", it.mode === "off" ? "warn" : "ok");
     }
     function addMaskItem(mode) {
       if (!ed.base) return;
@@ -1514,7 +1603,7 @@
                    mode: mode === "smile" ? "smile" : "blur", kind: "manual" };
       ed.items.push(it);
       ed.sel = ed.items.length - 1;
-      renderMask(); renderItemBar();
+      renderMask(); renderItemBar(); scrollItemIntoView(it);
       mmStatus("가운데에 " + (it.mode === "smile" ? "😊 스마일" : "블러") + " 상자를 놓았습니다. 사진 위에서 끌어 옮기고 ＋/－로 크기를 맞춰 주세요.", "ok");
     }
     function resizeSelected(dir) {
@@ -1547,10 +1636,10 @@
       if (!it) { bar.classList.add("hidden"); return; }
       bar.classList.remove("hidden");
       const nameEl = document.getElementById("mm-item-name");
-      if (nameEl) nameEl.textContent = (it.kind === "face" ? "얼굴 " : "가림 상자 ") + (ed.sel + 1);
+      if (nameEl) nameEl.textContent = itemName(it, ed.sel);
       const sizeEl = document.getElementById("mm-item-size");
       if (sizeEl) sizeEl.textContent = Math.round((it.w / (it.w0 || it.w)) * 100) + "%";
-      [["mm-mode-blur", "blur"], ["mm-mode-smile", "smile"], ["mm-mode-off", "off"]].forEach(function(pair) {
+      [["mm-mode-blur", "blur"], ["mm-mode-smile", "smile"], ["mm-mode-cover", "cover"], ["mm-mode-off", "off"]].forEach(function(pair) {
         const b = document.getElementById(pair[0]);
         if (b) b.classList.toggle("is-on", it.mode === pair[1]);
       });
@@ -1589,28 +1678,36 @@
       if (!ed.base) return;
       pushHist();
       ed.strokes = []; ed.live = null;
-      ed.items = (ed.autoItems || []).map(function(it) { return Object.assign({}, it); });
+      const base = ed.inbodyDefault ? [Object.assign({}, ed.inbodyDefault)] : [];
+      ed.items = base.concat((ed.autoItems || []).map(function(it) { return Object.assign({}, it); }));
       ed.sel = ed.items.length ? 0 : -1;
       renderMask(); renderItemBar();
       mmStatus(ed.items.length
-        ? ("처음 상태(자동으로 찾은 얼굴 " + ed.items.length + "곳 블러)로 되돌렸습니다.", "info")
+        ? ("처음 상태(자동 가림 " + ed.items.length + "곳)로 되돌렸습니다.", "info")
         : "처음 상태로 되돌렸습니다.", "info");
     }
 
+    // 🛡️ 인바디 이름칸: 상단 14%를 통째로 덮지 않고, 이름·회원번호 칸에만 작은 가림 상자를 놓습니다.
+    //  · 이미 이름칸 상자가 있으면 그 상자를 기본 위치·크기로 되돌리고 선택합니다(중복 생성 없음).
     function autoMaskInbodyHeader() {
       if (!ed.base) return;
       pushHist();
       const W = ed.base.width, H = ed.base.height;
-      ed.strokes.push({ tool: "bar", rect: { x: 0, y: 0, w: W, h: Math.max(18, Math.round(H * 0.14)) } });
-      renderMask();
-      mmStatus("인바디 결과지 상단(이름·회원번호 영역)을 가렸습니다.", "ok");
-    }
-    // 인바디 결과지 상단(이름·회원번호 영역) 가림
-    function paintInbodyHeader(ctx, W, H) {
-      const h = Math.round(H * 0.14);
-      ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, W, h);
-      ctx.fillStyle = "#FBBF24"; ctx.font = "bold " + Math.max(12, Math.round(h * 0.35)) + "px sans-serif";
-      ctx.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
+      // 예전 버전의 '상단 14% 막대' 자국이 남아 있으면 함께 걷어냅니다
+      ed.strokes = (ed.strokes || []).filter(function(s) { return s.tool !== "bar"; });
+      const b = inbodyNameBox(W, H);
+      let idx = -1;
+      for (let i = 0; i < ed.items.length; i++) { if (ed.items[i] && ed.items[i].kind === "inbody") { idx = i; break; } }
+      if (idx >= 0) {
+        const it = ed.items[idx];
+        it.x = b.x; it.y = b.y; it.w = b.w; it.h = b.h; it.w0 = b.w; it.h0 = b.h; it.mode = "cover";
+      } else {
+        ed.items.push(newInbodyItem(W, H));
+        idx = ed.items.length - 1;
+      }
+      ed.sel = idx;
+      renderMask(); renderItemBar(); scrollItemIntoView(ed.items[idx]);
+      mmStatus("이름·회원번호 칸에만 작은 가림 상자를 놓았습니다. 사진 위에서 끌어 옮기고 모서리로 크기를 맞춰 주세요.", "ok");
     }
 
     // 브러시 도구: 누르면 '직접 칠하기 모드'가 켜지고, 한 번 더 누르면 꺼집니다.
@@ -1633,10 +1730,79 @@
       if (x) x.classList.toggle("is-on", !!ed.brushArmed && ed.tool === "box");
     }
 
+    // ── 🔍 확대 (1x → 1.5x → 2x → 1x) ──
+    //  · 캔버스의 실제 픽셀(ed.base·W·H)은 그대로 두고 '화면에 보이는 크기'만 키웁니다.
+    //    저장할 때 쓰는 이미지 좌표는 캔버스 픽셀 그대로라 1x와 똑같고,
+    //    포인터 좌표는 pt()가 (캔버스 폭 / 화면 폭) 비율로 환산하므로 확대해도 어긋나지 않습니다.
+    //  · 확대 상태에서는 스테이지가 스크롤되고, 사진 바깥 빈 곳을 끌면 화면이 이동합니다.
+    const ZOOM_STEPS = [1, 1.5, 2];
+    function zoomLabel(z) { return (z === 1.5 ? "1.5x" : Math.round(z) + "x"); }
+    function updateZoomBtn() {
+      const b = document.getElementById("tool-zoom");
+      if (!b) return;
+      const z = ed.zoom || 1;
+      b.textContent = "🔍 확대 " + zoomLabel(z);
+      b.classList.toggle("is-on", z > 1);
+    }
+    function applyMaskZoom() {
+      const c = document.getElementById("mask-canvas");
+      const g = document.getElementById("mask-guide");
+      const stage = document.getElementById("mm-stage");
+      const frame = document.getElementById("mm-frame");
+      if (!c || !g || !stage || !ed.base) return;
+      const W = Math.max(1, c.width), H = Math.max(1, c.height);
+      const availW = Math.max(160, stage.clientWidth - 16);
+      const availH = Math.max(160, Math.round(window.innerHeight * 0.52));
+      const fit = Math.min(availW / W, availH / H);
+      const z = ed.zoom || 1;
+      const dw = Math.max(48, Math.round(W * fit * z));
+      const dh = Math.max(48, Math.round(H * fit * z));
+      c.style.width = dw + "px"; c.style.height = dh + "px";
+      g.style.width = dw + "px"; g.style.height = dh + "px";
+      if (frame) { frame.style.width = dw + "px"; frame.style.height = dh + "px"; }
+      stage.style.maxHeight = Math.round(window.innerHeight * 0.56) + "px";
+      // 확대했을 때는 선택한 상자(없으면 사진 가운데)가 보이도록 스크롤 위치를 잡습니다
+      if (z > 1) {
+        const toScreen = dw / W;
+        const it = selectedItem();
+        const fx = it ? it.x + it.w / 2 : W / 2;
+        const fy = it ? it.y + it.h / 2 : H / 2;
+        stage.scrollLeft = Math.max(0, Math.round(fx * toScreen - stage.clientWidth / 2));
+        stage.scrollTop = Math.max(0, Math.round(fy * toScreen - stage.clientHeight / 2));
+      } else {
+        stage.scrollLeft = 0; stage.scrollTop = 0;
+      }
+    }
+    function cycleMaskZoom() {
+      if (!ed.base) return;
+      const i = ZOOM_STEPS.indexOf(ed.zoom || 1);
+      ed.zoom = ZOOM_STEPS[(i + 1) % ZOOM_STEPS.length];
+      applyMaskZoom(); updateZoomBtn();
+      mmStatus(ed.zoom === 1
+        ? "원래 크기(1x)로 돌아왔습니다."
+        : "확대 " + zoomLabel(ed.zoom) + " — 작은 글씨를 확인하며 가릴 수 있습니다. 사진 바깥 빈 곳을 끌면 화면이 움직입니다.",
+        "info");
+    }
+    // 확대 상태에서 새로 만든 상자가 화면 밖에 생기지 않도록 그 자리로 스크롤합니다
+    function scrollItemIntoView(it) {
+      const stage = document.getElementById("mm-stage");
+      const c = document.getElementById("mask-canvas");
+      if (!it || !stage || !c || !ed.base || (ed.zoom || 1) <= 1) return;
+      const s = c.getBoundingClientRect().width / Math.max(1, ed.base.width);
+      stage.scrollLeft = Math.max(0, Math.round((it.x + it.w / 2) * s - stage.clientWidth / 2));
+      stage.scrollTop = Math.max(0, Math.round((it.y + it.h / 2) * s - stage.clientHeight / 2));
+    }
+    window.addEventListener("resize", function() {
+      const m = document.getElementById("mask-modal");
+      if (m && !m.classList.contains("hidden")) applyMaskZoom();
+    });
+
     // 가이드 테두리 없이 가림만 합성한 결과 (main 캔버스에는 guide가 그려지지 않음)
     function exportMaskedUrl() {
       renderMask();
-      return document.getElementById("mask-canvas").toDataURL("image/jpeg", 0.85);
+      const c = document.getElementById("mask-canvas");
+      // 인바디는 작은 숫자가 뭉개지지 않게 더 높은 품질(0.92)로 저장합니다
+      return c.toDataURL("image/jpeg", slotJpegQuality(ed.slotKey));
     }
 
     // 자동 블러 직후 슬롯 썸네일도 가려진 상태로 보여 줍니다
