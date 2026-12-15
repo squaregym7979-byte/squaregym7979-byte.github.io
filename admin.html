@@ -141,6 +141,21 @@
       <div id="api-badge" class="text-[11px] font-bold px-3 py-1 rounded-full"></div>
     </div>
 
+    <!-- 지점별·트레이너별 등록 후기 현황판 (2026-12-15, 정영록 님 요청) -->
+    <div class="rounded-2xl border-2 border-slate-300 bg-white p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold text-slate-800">📊 지점·트레이너별 등록 후기 현황 (순위)</div>
+          <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">구글 시트에 등록된 후기를 지점별로 모아 트레이너별 건수를 많은 순으로 보여 줍니다(숨김 후기 포함).</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <span id="dash-total" class="text-[11px] font-extrabold text-slate-700"></span>
+          <button type="button" onclick="loadReviewList()" class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-extrabold">🔄 새로고침</button>
+        </div>
+      </div>
+      <div id="dash-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </div>
+
     <!-- 관리자 비밀번호 변경 · 잠금 -->
     <div class="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -499,7 +514,7 @@
     function refreshTrainers() {
       const bc = document.getElementById("af-branch").value;
       const list = (cfg.FALLBACK_TRAINERS || []).filter(t => t.branch_code === bc && t.is_active !== false);
-      document.getElementById("af-trainer").innerHTML = list.map(t => `<option value="${t.trainer_id}">${t.name_title}</option>`).join("");
+      document.getElementById("af-trainer").innerHTML = list.map(t => `<option value="${t.trainer_id}">${t.name_title}${t.nickname ? " (" + t.nickname + ")" : ""}</option>`).join("");
     }
 
     function renderSlots() {
@@ -1927,12 +1942,90 @@
       const cur = String(current || "");
       return (cfg.FALLBACK_TRAINERS || []).filter(function (t) { return t.branch_code === branchCode; }).map(function (t) {
         return '<option value="' + rvEsc(t.trainer_id) + '"' + (t.trainer_id === cur ? ' selected' : '') + '>' +
-          rvEsc(t.name_title) + (t.is_active === false ? ' (퇴사)' : '') + '</option>';
+          rvEsc(t.name_title) + (t.nickname ? ' (' + rvEsc(t.nickname) + ')' : '') + (t.is_active === false ? ' (퇴사)' : '') + '</option>';
       }).join("");
     }
     function rvFind(id) {
       for (let i = 0; i < rvAll.length; i++) { if (rvAll[i].id === id) return rvAll[i]; }
       return null;
+    }
+
+    // ── 지점별·트레이너별 등록 후기 현황판 (2026-12-15, 정영록 님 요청) ──
+    // rvAll(전 지점 후기, 숨김 포함)을 지점·트레이너별로 세어 많은 순으로 보여 줍니다.
+    function dashNormName(v) {
+      return String(v == null ? "" : v)
+        .replace(/\(.*?\)/g, "")
+        .replace(/트레이너|쌤|샘|코치|선생님/g, "")
+        .replace(/[\s·._-]/g, "")
+        .toUpperCase();
+    }
+    function rvNicknameOf(r) {
+      const id = String((r && r.trainer_id) || "");
+      const t = (cfg.FALLBACK_TRAINERS || []).filter(function (x) { return x.trainer_id === id; })[0];
+      return (t && t.nickname) || "";
+    }
+    function dashTrainerId(r, ids, nameMap) {
+      const id = String((r && r.trainer_id) || "").trim();
+      if (id && ids[id]) return id;
+      const nm = dashNormName((r && (r.trainer_name || r.trainer)) || "");
+      return (nm && nameMap[nm]) ? nameMap[nm] : "";
+    }
+    function renderDash() {
+      const grid = document.getElementById("dash-grid");
+      const totEl = document.getElementById("dash-total");
+      if (!grid) return;
+      const all = Array.isArray(rvAll) ? rvAll : [];
+      if (!all.length) {
+        grid.innerHTML = '<p class="text-[11px] font-bold text-slate-500">‘🔄 새로고침’을 누르면 등록된 후기를 불러와 지점·트레이너별 순위를 보여 줍니다.</p>';
+        if (totEl) totEl.textContent = "";
+        return;
+      }
+      const branches = Object.keys(cfg.FALLBACK_BRANCHES || {});
+      let total = 0;
+      grid.innerHTML = branches.map(function (bc) {
+        const bname = ((cfg.FALLBACK_BRANCHES || {})[bc] || {}).branch_name || bc;
+        const trainers = (cfg.FALLBACK_TRAINERS || []).filter(function (t) { return t.branch_code === bc && t.is_active !== false; });
+        const ids = {}, nameMap = {};
+        trainers.forEach(function (t) {
+          ids[t.trainer_id] = 1;
+          trainerAliasesOf(t).forEach(function (a) { const k = dashNormName(a); if (k) nameMap[k] = t.trainer_id; });
+        });
+        const rows = trainers.map(function (t, i) { return { t: t, i: i, n: 0, hidden: 0 }; });
+        const byId = {};
+        rows.forEach(function (row) { byId[row.t.trainer_id] = row; });
+        all.forEach(function (r) {
+          if (r.branch_code !== bc) return;
+          const tid = dashTrainerId(r, ids, nameMap);
+          if (!tid || !byId[tid]) return;
+          byId[tid].n += 1;
+          if (r.is_published === false) byId[tid].hidden += 1;
+        });
+        rows.sort(function (a, b) { return (b.n - a.n) || (a.i - b.i); });
+        const bt = rows.reduce(function (sum, row) { return sum + row.n; }, 0);
+        total += bt;
+        const max = Math.max(1, Math.max.apply(null, rows.map(function (row) { return row.n; })));
+        const listHtml = rows.map(function (row, idx) {
+          const n = row.n, w = Math.round((n / max) * 100);
+          return '<li class="flex items-start gap-1.5 text-[11px]">' +
+            '<span class="w-4 shrink-0 text-right font-extrabold ' + (idx === 0 && n ? 'text-[#D97706]' : 'text-slate-400') + '">' + (idx + 1) + '</span>' +
+            '<span class="min-w-0 flex-1">' +
+              '<span class="font-extrabold text-slate-800">' + rvEsc(row.t.name_title) + '</span>' +
+              (row.t.nickname ? ' <span class="font-bold text-slate-500">(' + rvEsc(row.t.nickname) + ')</span>' : '') +
+              '<span class="mt-0.5 block h-1 rounded-full bg-slate-200/70"><span class="block h-1 rounded-full ' + (n ? 'bg-[#0F172A]' : 'bg-transparent') + '" style="width:' + w + '%"></span></span>' +
+            '</span>' +
+            '<span class="shrink-0 font-extrabold ' + (n ? 'text-slate-800' : 'text-slate-300') + '">' + n + '건</span>' +
+            (row.hidden ? '<span class="shrink-0 text-[10px] font-bold text-amber-600">숨김' + row.hidden + '</span>' : '') +
+            '</li>';
+        }).join("");
+        return '<div class="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-[11px] font-extrabold text-slate-800">' + rvEsc(bname) + '</span>' +
+            '<span class="text-[10px] font-extrabold text-slate-500">' + bt + '건</span>' +
+          '</div>' +
+          '<ul class="mt-1.5 space-y-1">' + listHtml + '</ul>' +
+        '</div>';
+      }).join("");
+      if (totEl) totEl.textContent = "전 지점 " + total + "건";
     }
 
     async function loadReviewList() {
@@ -1956,6 +2049,7 @@
     }
 
     function renderReviewAdmin() {
+      renderDash();
       const box = document.getElementById("rv-list");
       if (!box) return;
       const sel = document.getElementById("rv-branch");
@@ -1981,7 +2075,7 @@
       return '<div class="rounded-xl border ' + (pub ? 'border-slate-200' : 'border-amber-300') + ' bg-white p-3 space-y-1.5">' +
         '<div class="flex flex-wrap items-center gap-1.5">' +
           '<span class="px-2 py-0.5 rounded-md bg-[#0F172A] text-white text-[10px] font-extrabold">' + rvEsc(RV_BRANCH_LABEL[r.branch_code] || r.branch_code) + '</span>' +
-          '<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-bold">' + rvEsc(r.trainer_name || '-') + '</span>' +
+          '<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-bold">' + rvEsc(r.trainer_name || '-') + (rvNicknameOf(r) ? ' (' + rvEsc(rvNicknameOf(r)) + ')' : '') + '</span>' +
           '<span class="px-2 py-0.5 rounded-md ' + (pub ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-amber-50 border border-amber-300 text-amber-800') + ' text-[10px] font-extrabold">' + (pub ? '공개 중' : '숨김') + '</span>' +
           '<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-bold">' + rvEsc(r.category || '-') + '</span>' +
           '<span class="text-[10px] text-slate-400">' + rvEsc(r.created_date || '') + '</span>' +

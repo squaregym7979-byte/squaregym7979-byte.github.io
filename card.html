@@ -52,6 +52,8 @@
     const trainers = cfg.FALLBACK_TRAINERS || [];
     const t = trainers.find(x => x.card_slug === slug) || trainers[0];
     const b = (cfg.FALLBACK_BRANCHES || {})[t.branch_code] || {};
+    // 2026-12-15 정영록 님 요청: 이름 + `쌤` 호칭을 함께 표기 (예: 리오 트레이너 (리오쌤))
+    const trLabel = t.nickname ? `${t.name_title} (${t.nickname})` : t.name_title;
     let loadedReviews = [];
     const CARD_PAGE_SIZE = 6;   // 처음에 보이는 후기 수. 더보기로 6건씩 추가 표시
     let shownCardReviews = CARD_PAGE_SIZE;
@@ -66,9 +68,9 @@
     }
 
     function openPosterModal() {
-      document.getElementById("im-sub").textContent = `${t.name_title} 프로필`;
+      document.getElementById("im-sub").textContent = `${trLabel} 프로필`;
       document.getElementById("im-title").textContent = `${t.name_title} 원본 프로필 포스터`;
-      document.getElementById("im-body").innerHTML = `<img src="./${t.poster_photo || ''}" onerror="this.src='${t.poster_url || ''}'" alt="${t.name_title}" class="w-full h-auto rounded-xl border border-slate-200" />`;
+      document.getElementById("im-body").innerHTML = `<img src="./${t.poster_photo || ''}" onerror="this.src='${t.poster_url || ''}'" alt="${trLabel}" class="w-full h-auto rounded-xl border border-slate-200" />`;
       const m = document.getElementById("info-modal");
       m.classList.remove("hidden"); m.classList.add("flex");
     }
@@ -87,7 +89,7 @@
       const cur = m[curKey] || {};
       if (window.sgTrack) window.sgTrack("view_review_media", { branch_code: t.branch_code, trainer_id: t.trainer_id, media_type: curKey });
 
-      document.getElementById("im-sub").textContent = `${t.name_title} · ${sgSpaceBranch(r.progress_label || r.category)}`;
+      document.getElementById("im-sub").textContent = `${trLabel} · ${sgSpaceBranch(r.progress_label || r.category)}`;
       document.getElementById("im-title").textContent = `${sgSpaceBranch(r.member_label)} 인증 자료`;
       const imgs = ((cur.images && cur.images.length) ? cur.images : (cur.image ? [cur.image] : [])).map(sgImgUrl).filter(Boolean);
       document.getElementById("im-body").innerHTML = `
@@ -259,14 +261,14 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div class="flex items-start sm:items-center gap-4">
               <div class="w-24 h-24 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
-                <img src="./${t.upper_photo || ''}" onerror="this.src='${t.poster_url || ''}'" alt="${t.name_title}" class="w-full h-full object-cover object-top" />
+                <img src="./${t.upper_photo || ''}" onerror="this.src='${t.poster_url || ''}'" alt="${trLabel}" class="w-full h-full object-cover object-top" />
               </div>
               <div>
                 <div class="flex flex-wrap items-center gap-2 mb-1.5">
                   <span class="px-2.5 py-0.5 rounded-full bg-[#0F172A] text-white text-[11px] font-bold">${b.branch_name || ''}</span>
                   <span class="px-2.5 py-0.5 rounded-full amber-pill text-[11px] font-bold">${t.badge_label || '공식 트레이너'}</span>
                 </div>
-                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">${t.name_title}</h1>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">${trLabel}</h1>
                 <p class="text-xs font-bold text-slate-700 mt-1">${t.specialty}</p>
                 <p class="text-xs text-slate-500 mt-1">“${t.intro_quote}”</p>
                 <button type="button" onclick="openPosterModal()" class="mt-3 px-3 py-1.5 rounded-lg border border-slate-300 bg-transparent hover:bg-slate-50 text-xs font-bold text-slate-700">🖼️ 원본 프로필 포스터 보기</button>
@@ -281,7 +283,7 @@
         <section class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
           <div class="flex items-center justify-between mb-4">
             <div>
-              <h2 class="text-lg font-extrabold text-slate-900">${t.name_title} 담당 회원 후기</h2>
+              <h2 class="text-lg font-extrabold text-slate-900">${trLabel} 담당 회원 후기</h2>
               <p class="text-xs text-slate-500 mt-0.5">회원 동의 하에 비식별 처리된 실제 후기입니다. 결과는 개인차가 있을 수 있습니다.</p>
             </div>
             ${loadedReviews.length ? `<span class="text-xs font-bold text-slate-500">후기 ${loadedReviews.length}건</span>` : ""}
