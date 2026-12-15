@@ -10,6 +10,22 @@
   <style>
     body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #F8FAFC; color: #0F172A; }
     .amber-pill { background: #FFF7ED; color: #D97706; border: 1px solid #FDE68A; }
+    /* 사진 가림 에디터: 상단 툴바 균일 격자 · 선택 항목 조절 칩 */
+    #mm-toolbar .mm-btn { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 38px;
+      padding: 0 6px; border: 1px solid #CBD5E1; border-radius: 9px; background: #FFFFFF; color: #334155;
+      font-family: inherit; font-size: 11px; font-weight: 800; line-height: 1.15; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    #mm-toolbar .mm-btn.is-on { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
+    #mm-toolbar .mm-btn:active { transform: translateY(1px); }
+    .mm-chip { display: inline-flex; align-items: center; justify-content: center; gap: 2px; height: 28px; padding: 0 8px;
+      border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; color: #475569;
+      font-family: inherit; font-size: 10.5px; font-weight: 800; white-space: nowrap; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; }
+    .mm-chip.is-on { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
+    .mm-chip.is-danger { border-color: #FCA5A5; color: #DC2626; }
+    .mm-size { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px;
+      border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; color: #0F172A;
+      font-family: inherit; font-size: 14px; font-weight: 900; line-height: 1; cursor: pointer; }
   </style>
   <script src="./config.js"></script>
 </head>
@@ -31,34 +47,62 @@
     </div>
   </div>
 
-  <!-- 모자이크/가림 편집기 모달 -->
-  <div id="mask-modal" class="fixed inset-0 bg-slate-950/80 hidden items-center justify-center p-4 z-50" onclick="closeMaskModal()">
-    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-5 shadow-2xl space-y-3" onclick="event.stopPropagation()">
-      <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-        <div>
-          <p class="text-[11px] font-bold text-[#D97706]">개인정보 비식별 가림 에디터 (원본 대신 가려진 이미지만 저장)</p>
+  <!-- 사진 가림(익명화) 편집기 모달 — 자동 얼굴 블러·😊 스마일 스티커 + 수동 브러시 -->
+  <div id="mask-modal" class="fixed inset-0 bg-slate-950/80 hidden items-center justify-center p-2 sm:p-4 z-50" onclick="closeMaskModal()">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[94vh] overflow-y-auto p-4 sm:p-5 shadow-2xl space-y-2.5" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+        <div class="min-w-0">
+          <p class="text-[11px] font-bold text-[#D97706] leading-tight">개인정보 비식별 가림 에디터 (원본 대신 가려진 이미지만 저장)</p>
           <h3 id="mm-title" class="text-sm font-extrabold text-slate-900">사진 가리기</h3>
         </div>
-        <button type="button" onclick="closeMaskModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+        <button type="button" onclick="closeMaskModal()" aria-label="닫기" class="shrink-0 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 font-bold">✕</button>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" id="tool-mosaic" onclick="setMaskTool('mosaic')" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-bold">🟨 모자이크 브러시</button>
-        <button type="button" id="tool-box" onclick="setMaskTool('box')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-bold">⬛ 블랙 가림 브러시</button>
-        <button type="button" onclick="autoMaskFaces()" class="px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-300 text-sky-800 text-[11px] font-bold">🙂 얼굴 자동 모자이크</button>
-        <button type="button" onclick="autoMaskInbodyHeader()" class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold">🛡️ 인바디 상단 자동 가림</button>
-        <button type="button" onclick="undoMask()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">↩️ 되돌리기</button>
-        <button type="button" onclick="resetMaskCanvas()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">초기화</button>
+
+      <!-- 상단 툴바: 모바일 2열 · 넓은 화면 4열 균일 격자 -->
+      <div id="mm-toolbar" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <button type="button" id="tool-blur" onclick="setMaskTool('blur')" class="mm-btn is-on">🌀 블러 브러시</button>
+        <button type="button" id="tool-box" onclick="setMaskTool('box')" class="mm-btn">⬛ 블랙 브러시</button>
+        <button type="button" onclick="addMaskItem('blur')" class="mm-btn">➕ 블러 상자</button>
+        <button type="button" onclick="addMaskItem('smile')" class="mm-btn">😊 스마일 상자</button>
+        <button type="button" onclick="autoMaskFaces()" class="mm-btn">🙂 얼굴 자동 인식</button>
+        <button type="button" onclick="autoMaskInbodyHeader()" class="mm-btn">🛡️ 인바디 상단</button>
+        <button type="button" onclick="undoMask()" class="mm-btn">↩️ 되돌리기</button>
+        <button type="button" onclick="resetMaskCanvas()" class="mm-btn">🔄 초기화</button>
       </div>
+
       <p id="mm-face-status" class="hidden text-[11px] font-bold text-sky-700 leading-relaxed"></p>
+
+      <!-- 선택한 가림 항목(블러·스마일 상자) 조절 바 -->
+      <div id="mm-item-bar" class="hidden rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span id="mm-item-name" class="min-w-0 truncate text-[11px] font-extrabold text-slate-800">얼굴 1</span>
+          <div class="flex shrink-0 items-center gap-1">
+            <button type="button" onclick="setItemMode('blur')" id="mm-mode-blur" class="mm-chip">🌀 블러</button>
+            <button type="button" onclick="setItemMode('smile')" id="mm-mode-smile" class="mm-chip">😊 스마일</button>
+            <button type="button" onclick="setItemMode('off')" id="mm-mode-off" class="mm-chip">⭕ 해제</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold text-slate-500">사진 위에서 끌어서 이동</span>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <span class="text-[10.5px] font-bold text-slate-500">크기</span>
+            <button type="button" onclick="resizeSelected(-1)" class="mm-size" aria-label="선택한 가림 항목 크기 줄이기">－</button>
+            <span id="mm-item-size" class="w-9 text-center text-[11px] font-extrabold text-slate-700">100%</span>
+            <button type="button" onclick="resizeSelected(1)" class="mm-size" aria-label="선택한 가림 항목 크기 키우기">＋</button>
+            <button type="button" onclick="deleteSelected()" class="mm-chip is-danger">🗑 삭제</button>
+          </div>
+        </div>
+      </div>
+
       <div class="bg-slate-900 rounded-xl p-2 flex justify-center overflow-hidden">
         <div class="relative inline-block max-w-full leading-none">
-          <canvas id="mask-canvas" class="block max-w-full max-h-[55vh] rounded-lg cursor-crosshair touch-none"></canvas>
+          <canvas id="mask-canvas" class="block max-w-full max-h-[52vh] rounded-lg cursor-crosshair touch-none"></canvas>
           <canvas id="mask-guide" class="absolute inset-0 w-full h-full rounded-lg pointer-events-none"></canvas>
         </div>
       </div>
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] text-slate-500 leading-relaxed">점선 박스를 누르면 그 얼굴만 모자이크가 해제됩니다. 배경 인물 등은 브러시로 문질러 추가로 가려 주세요.</span>
-        <button type="button" onclick="saveMaskedImage()" class="shrink-0 px-4 py-2 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <span class="text-[11px] text-slate-500 leading-relaxed">박스를 <b>끌면 이동</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 해제</b>로 바뀝니다. 빈 곳을 끌면 브러시로 칠해집니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
+        <button type="button" onclick="saveMaskedImage()" class="shrink-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
       </div>
     </div>
   </div>
@@ -98,7 +142,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="min-w-0">
           <div class="text-xs font-extrabold text-[#D97706]">✨ 후기 글·사진 한 번에 올리기 (Gemini AI 자동 인식)</div>
-          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">카톡·메모 <b>후기 글 캡처</b>를 올리면 <b>제목 · 핵심 요약(2~3줄) · 후기 원문 · 운동 목적 · 운동 기간</b>을 자동으로 채웁니다. 인바디·식단·운동 사진은 아래 칸에 나눠 담고(여러 장 가능), 얼굴 모자이크도 자동 적용합니다. 동의서 사진은 올리지 않아도 됩니다.</p>
+          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">카톡·메모 <b>후기 글 캡처</b>를 올리면 <b>제목 · 핵심 요약(2~3줄) · 후기 원문 · 운동 목적 · 운동 기간</b>을 자동으로 채웁니다. 인바디·식단·운동 사진은 아래 칸에 나눠 담고(여러 장 가능), 얼굴 블러 가림도 자동 적용합니다. 동의서 사진은 올리지 않아도 됩니다.</p>
         </div>
         <label class="cursor-pointer shrink-0 px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-extrabold text-center">
           📷 사진·후기 캡처 선택
@@ -427,11 +471,11 @@
       renderSlots();
     }
 
-    // ---- Canvas 가리기 에디터 (자동 얼굴 모자이크 + 수동 브러시) ----
-    //  · 레이어 구조: base(원본 축소본) → 자동 얼굴 모자이크 → manual(수동 브러시) → guide(점선 박스, 저장 안 됨)
+    // ---- Canvas 가림 에디터 (자동 얼굴 블러 · 😊 스마일 스티커 + 수동 브러시) ----
+    //  · 레이어 구조: base(원본 축소본) → 가림 항목(블러·스마일) → 브러시 자국 → guide(점선·선택 테두리, 저장 안 됨)
     //  · 자동 탐지(MediaPipe FaceDetector)는 브라우저 안에서만 돌고 서버·API 키가 필요 없습니다.
-    let ed = { slotKey: null, slotIndex: null, tool: "mosaic", history: [], drawing: false, img: null,
-               base: null, manual: null, faces: [], autoFaces: [], token: 0 };
+    let ed = { slotKey: null, slotIndex: null, tool: "blur", history: [], drawing: false, img: null,
+               base: null, blurBase: null, items: [], autoItems: [], strokes: [], live: null, sel: -1, token: 0 };
 
     function newCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
     function mmStatus(text, kind) {
@@ -443,7 +487,7 @@
         (kind === "warn" ? "text-amber-700" : kind === "ok" ? "text-emerald-700" : "text-sky-700");
     }
 
-    // 칸에 사진 올리기 (여러 장 가능) — 얼굴 모자이크 자동 적용 후 목록에 추가
+    // 칸에 사진 올리기 (여러 장 가능) — 얼굴 블러 자동 적용 후 목록에 추가
     async function handleSlotUpload(evt, k) {
       const files = Array.prototype.slice.call(evt.target.files || []);
       evt.target.value = "";
@@ -457,7 +501,7 @@
       }
     }
 
-    // ── 사진 여러 장 일괄 업로드 → AI 자동 분류 · 자동 배치 · 자동 모자이크 ──
+    // ── 사진 여러 장 일괄 업로드 → AI 자동 분류 · 자동 배치 · 자동 블러 가림 ──
     let batchRunning = false;
     function readFileAsDataUrl(file) {
       return new Promise(function(resolve, reject) {
@@ -552,10 +596,10 @@
       slotMedia[target].push({ src: masked.dataUrl, orig: dataUrl });
       renderSlots();
       const why = cls ? (SLOT_TEXT[target] + " 칸에 추가") : ("자동 분류 실패 → " + SLOT_TEXT[target] + " 칸(확인 필요)");
-      const faceTxt = masked.faces.length ? ("얼굴 " + masked.faces.length + "곳 모자이크") : "모자이크(얼굴 미탐지)";
+      const faceTxt = masked.faces.length ? ("얼굴 " + masked.faces.length + "곳 블러") : "가림 처리(얼굴 미탐지)";
       return { result: "placed", detail: why + " · " + faceTxt + (target === "inbody" ? " · 상단 가림" : "") + (aiErr ? " · AI 미작동: " + aiErr : "") };
     }
-    // 칸에 담을 때 자동 모자이크: 얼굴 탐지 → 모자이크, 인바디는 상단 가림까지 (편집 화면에서는 개별 해제 가능)
+    // 칸에 담을 때 자동 가림: 얼굴 탐지 → 부드러운 블러, 인바디는 상단 가림까지 (편집 화면에서는 개별 해제·스마일 전환 가능)
     async function autoMaskForSlot(dataUrl, slotKey) {
       const img = await new Promise(function(resolve, reject) {
         const im = new Image();
@@ -578,7 +622,7 @@
         try { boxes = await api.detect(base); } catch (e) { boxes = null; }
         if (boxes) faces = normalizeFaces(boxes, W, H);
       }
-      faces.forEach(function(f) { mosaicOnto(ctx, base, f.x, f.y, f.w, f.h); });
+      faces.forEach(function(f) { blurRegionOnto(ctx, base, f.x, f.y, f.w, f.h); });
       if (slotKey === "inbody") paintInbodyHeader(ctx, W, H);
       return { dataUrl: out.toDataURL("image/jpeg", 0.85), faces: faces };
     }
@@ -744,14 +788,24 @@
       setBatchStatus(SLOT_TEXT[from] + " → " + SLOT_TEXT[to] + " 칸으로 옮겼습니다.", "ok");
     }
 
+    // ── 가림 편집기 상태 ──
+    //  · items  : 사각 가림 항목(자동 얼굴 / 수동 상자) — mode: blur(부드러운 블러) · smile(😊 스티커) · off(해제)
+    //  · strokes: 브러시 자국(블러·블랙)과 인바디 상단 바 — 좌표 목록으로 보관해 이동·되돌리기 뒤에도 다시 그립니다
+    //  · guide  : 점선·선택 테두리는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
+    const MODE_LABEL = { blur: "블러", smile: "스마일", off: "해제" };
+
+    function selectedItem() { return (ed.sel >= 0 && ed.items[ed.sel]) ? ed.items[ed.sel] : null; }
+
     function openMask(k, index) {
       const list = slotMedia[k] || [];
       const item = list[index];
       if (!item) return;
       const dataUrl = item.orig || item.src;
       const token = ++ed.token;
-      ed.slotKey = k; ed.slotIndex = index; ed.tool = "mosaic"; ed.history = []; ed.drawing = false;
-      ed.faces = []; ed.autoFaces = []; ed.base = null; ed.manual = null;
+      ed.slotKey = k; ed.slotIndex = index; ed.tool = "blur"; ed.history = []; ed.drawing = false;
+      ed.base = null; ed.blurBase = null; ed.img = null;
+      ed.items = []; ed.autoItems = []; ed.strokes = []; ed.live = null; ed.sel = -1;
+      syncToolButtons(); renderItemBar();
       const img = new Image();
       img.onload = function() {
         if (token !== ed.token) return;
@@ -764,24 +818,24 @@
         c.width = W; c.height = H; g.width = W; g.height = H;
         ed.base = newCanvas(W, H);
         ed.base.getContext("2d").drawImage(img, 0, 0, W, H);
-        ed.manual = newCanvas(W, H);
+        ed.blurBase = null;
         document.getElementById("mm-title").textContent = SLOT_LABELS[k] + " 비식별 가리기";
         const m = document.getElementById("mask-modal");
         m.classList.remove("hidden"); m.classList.add("flex");
         mmStatus("얼굴을 찾는 중입니다…", "info");
         renderMask();
-        saveHist();
+        pushHist();
         bindMaskPointer(c);
-        // 업로드 직후 자동 얼굴 탐지 → 모자이크 선적용 (실패·미탐지 시에도 수동 브러시는 그대로 동작)
+        // 업로드 직후 자동 얼굴 탐지 → 블러 선적용 (실패·미탐지 시에도 수동 브러시는 그대로 동작)
         detectAndMaskFaces(token).then(function(n) {
           if (token !== ed.token) return;
-          if (n > 0) { ed.history = []; saveHist(); syncAutoThumb(); }
+          if (n > 0) { ed.history = []; pushHist(); syncAutoThumb(); }
         });
       };
       img.src = dataUrl;
     }
 
-    // 얼굴 탐지 → 자동 모자이크 적용, 찾은 얼굴 수 반환(실패·미탐지 0)
+    // 얼굴 탐지 → 자동 블러 적용, 찾은 얼굴 수 반환(실패·미탐지 0)
     async function detectAndMaskFaces(token) {
       if (!ed.base) return 0;
       const api = window.SG_FACE;
@@ -790,16 +844,19 @@
       try { boxes = await api.detect(ed.base); } catch (e) { boxes = null; }
       if (token !== ed.token || !ed.base) return 0;
       if (boxes === null) { mmStatus("자동 얼굴 탐지를 쓸 수 없습니다. 브러시로 직접 가려 주세요.", "warn"); return 0; }
-      const faces = normalizeFaces(boxes);
-      if (!faces.length) { mmStatus("자동으로 찾은 얼굴이 없습니다. 필요하면 브러시로 직접 가려 주세요.", "info"); return 0; }
-      ed.faces = faces;
-      ed.autoFaces = faces.map(f => Object.assign({}, f));
-      renderMask();
-      mmStatus("얼굴 " + faces.length + "곳을 찾아 모자이크했습니다. 점선 박스를 누르면 그 얼굴만 해제·재적용됩니다.", "ok");
-      return faces.length;
+      const items = normalizeFaces(boxes);
+      if (!items.length) { mmStatus("자동으로 찾은 얼굴이 없습니다. 필요하면 ‘➕ 블러 상자’나 브러시로 직접 가려 주세요.", "info"); return 0; }
+      // 새로 찾은 얼굴로 교체 (수동으로 만든 상자·브러시 자국은 유지)
+      const manual = ed.items.filter(function(it) { return it.kind !== "face"; });
+      ed.items = manual.concat(items);
+      ed.autoItems = items.map(function(it) { return Object.assign({}, it); });
+      ed.sel = items.length ? ed.items.length - 1 : -1;
+      renderMask(); renderItemBar();
+      mmStatus("얼굴 " + items.length + "곳을 찾아 블러로 가렸습니다. 박스를 끌어 옮기고, ＋/－로 크기를 조절하고, 짧게 눌러 블러 ↔ 스마일 ↔ 해제를 바꿀 수 있습니다.", "ok");
+      return items.length;
     }
 
-    // 탐지 박스를 캔버스 좌표로 정리(여유 여백 포함, 경계 클램프)
+    // 탐지 박스를 얼굴에 딱 맞게 정리(여백 최소, 경계 클램프)
     function normalizeFaces(boxes, W, H) {
       if (!W || !H) { W = ed.base ? ed.base.width : 0; H = ed.base ? ed.base.height : 0; }
       if (!W || !H) return [];
@@ -808,220 +865,459 @@
         if (!b) return;
         const bw = b.width || 0, bh = b.height || 0;
         if (bw < 6 || bh < 6) return;
-        const pad = Math.max(6, Math.round(Math.max(bw, bh) * 0.16));
+        // 가슴·허리까지 덮지 않도록 여백을 얼굴 크기의 2%(최소 1px)만 둡니다
+        const pad = Math.max(1, Math.round(Math.max(bw, bh) * 0.02));
         const x0 = Math.max(0, Math.round((b.originX || 0) - pad));
         const y0 = Math.max(0, Math.round((b.originY || 0) - pad));
         const x1 = Math.min(W, Math.round((b.originX || 0) + bw + pad));
         const y1 = Math.min(H, Math.round((b.originY || 0) + bh + pad));
         const w = x1 - x0, h = y1 - y0;
         if (w < 8 || h < 8) return;
-        const dup = out.some(f => Math.abs(f.x - x0) < 6 && Math.abs(f.y - y0) < 6 && Math.abs(f.w - w) < 6 && Math.abs(f.h - h) < 6);
-        if (!dup) out.push({ x: x0, y: y0, w: w, h: h, on: true });
+        const dup = out.some(function(f) { return Math.abs(f.x - x0) < 6 && Math.abs(f.y - y0) < 6 && Math.abs(f.w - w) < 6 && Math.abs(f.h - h) < 6; });
+        if (!dup) out.push({ x: x0, y: y0, w: w, h: h, w0: w, h0: h, mode: "blur", kind: "face" });
       });
       return out;
     }
 
-    // 원본(base)에서 픽셀을 뽑아 모자이크(블록 평균)로 그립니다 — 여러 번 적용해도 뭉개지지 않음
-    function mosaicRegion(ctx, x, y, w, h) { mosaicOnto(ctx, ed.base, x, y, w, h); }
-    function mosaicOnto(ctx, base, x, y, w, h) {
-      if (!base || w <= 0 || h <= 0) return;
-      const bc = base.getContext("2d");
-      const blk = Math.max(5, Math.round(Math.min(w, h) / 8));
-      let d;
-      try { d = bc.getImageData(x, y, w, h).data; } catch (e) { return; }
-      for (let by = 0; by < h; by += blk) {
-        for (let bx = 0; bx < w; bx += blk) {
-          const bw = Math.min(blk, w - bx), bh = Math.min(blk, h - by);
-          let r = 0, g = 0, b = 0, n = 0;
-          for (let py = by; py < by + bh; py += 2) {
-            for (let px = bx; px < bx + bw; px += 2) {
-              const i = (py * w + px) * 4;
-              r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-            }
-          }
-          if (!n) continue;
-          ctx.fillStyle = "rgb(" + Math.round(r / n) + "," + Math.round(g / n) + "," + Math.round(b / n) + ")";
-          ctx.fillRect(x + bx, y + by, bw, bh);
-        }
+    // ── 블러 엔진: ctx.filter(가우시안) 우선, 미지원 브라우저는 축소·확대 다단 블러 ──
+    let filterOK = null;
+    function canvasFilterSupported() {
+      if (filterOK !== null) return filterOK;
+      try {
+        const c = newCanvas(4, 4);
+        const ctx = c.getContext("2d");
+        ctx.filter = "blur(2px)";
+        filterOK = (ctx.filter === "blur(2px)");
+      } catch (e) { filterOK = false; }
+      return filterOK;
+    }
+    function blurCanvasOf(src, radius) {
+      const out = newCanvas(src.width, src.height);
+      const ctx = out.getContext("2d");
+      const rad = Math.max(4, Math.round(radius));
+      if (canvasFilterSupported()) {
+        ctx.filter = "blur(" + rad + "px)";
+        ctx.drawImage(src, 0, 0);
+        ctx.filter = "none";
+        return out;
       }
+      let cur = src, scale = Math.max(2, Math.round(rad / 1.5));
+      for (let pass = 0; pass < 2; pass++) {
+        const w = Math.max(1, Math.round(cur.width / scale));
+        const h = Math.max(1, Math.round(cur.height / scale));
+        const small = newCanvas(w, h);
+        const sctx = small.getContext("2d");
+        sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = "high";
+        sctx.drawImage(cur, 0, 0, w, h);
+        const back = newCanvas(cur.width, cur.height);
+        const bctx = back.getContext("2d");
+        bctx.imageSmoothingEnabled = true; bctx.imageSmoothingQuality = "high";
+        bctx.drawImage(small, 0, 0, w, h, 0, 0, cur.width, cur.height);
+        cur = back;
+        scale = Math.max(2, Math.round(scale * 0.6));
+      }
+      ctx.drawImage(cur, 0, 0);
+      return out;
+    }
+    // 미리 흐리게 만든 원본(캐시)에서 영역만 잘라 그립니다 — 가장자리로 투명 픽셀이 새지 않습니다
+    function clipDrawBlurred(ctx, blurred, x, y, w, h) {
+      if (!blurred || w <= 0 || h <= 0) return;
+      const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
+      const x1 = Math.min(blurred.width, Math.round(x + w)), y1 = Math.min(blurred.height, Math.round(y + h));
+      if (x1 <= x0 || y1 <= y0) return;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+      ctx.drawImage(blurred, 0, 0);
+      ctx.restore();
+    }
+    function getBlurBase() {
+      if (!ed.base) return null;
+      if (ed.blurBase) return ed.blurBase;
+      ed.blurBase = blurCanvasOf(ed.base, Math.max(8, Math.round(ed.base.width * 0.022)));
+      return ed.blurBase;
+    }
+    // 업로드 자동 처리(autoMaskForSlot)에서 쓰는 블러 가림
+    function blurRegionOnto(ctx, base, x, y, w, h) {
+      if (!base || w <= 0 || h <= 0) return;
+      const blurred = blurCanvasOf(base, Math.max(6, Math.round(Math.min(w, h) * 0.2)));
+      clipDrawBlurred(ctx, blurred, x, y, w, h);
     }
 
-    // base → 켜진 얼굴 모자이크 → 수동 브러시 순서로 다시 그립니다(가이드 제외)
+    // ── 😊 스마일 스티커: 이모지가 있으면 이모지, 없으면 같은 모양을 벡터로 그립니다 ──
+    let smileEmojiOK = null;
+    function smileEmojiSupported() {
+      if (smileEmojiOK !== null) return smileEmojiOK;
+      try {
+        const c = newCanvas(48, 48);
+        const ctx = c.getContext("2d");
+        ctx.font = "40px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "#000000";
+        ctx.fillText("😊", 24, 24);
+        const d = ctx.getImageData(0, 0, 48, 48).data;
+        let ink = 0, colored = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 8) continue;
+          ink++;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (Math.max(r, g, b) - Math.min(r, g, b) > 24) colored++;
+        }
+        smileEmojiOK = (ink > 60 && colored > 60);
+      } catch (e) { smileEmojiOK = false; }
+      return smileEmojiOK;
+    }
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const rad = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+      ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+      ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y);
+      ctx.closePath();
+    }
+    function drawSmileRect(ctx, it) {
+      const x = Math.round(it.x), y = Math.round(it.y);
+      const w = Math.round(it.w), h = Math.round(it.h);
+      if (w < 6 || h < 6) return;
+      const d = Math.min(w, h);
+      const rad = Math.max(4, Math.round(Math.min(d * 0.22, 20)));
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, rad);
+      ctx.fillStyle = "#FFDD6B"; ctx.fill();
+      ctx.lineWidth = Math.max(1, Math.round(d * 0.025));
+      ctx.strokeStyle = "#F2B705"; ctx.stroke();
+      const cx = x + w / 2, cy = y + h / 2;
+      if (smileEmojiSupported()) {
+        const size = Math.round(d * 0.92);
+        ctx.font = size + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("😊", cx, cy + Math.round(d * 0.02));
+      } else {
+        const R = d * 0.4;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fillStyle = "#F7C948"; ctx.fill();
+        ctx.lineWidth = Math.max(1.5, R * 0.07); ctx.strokeStyle = "#8A6A12"; ctx.stroke();
+        ctx.fillStyle = "rgba(240,120,120,0.45)";
+        [-0.58, 0.58].forEach(function(k) {
+          ctx.beginPath(); ctx.arc(cx + k * R, cy + R * 0.2, R * 0.15, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.fillStyle = "#3F2A05";
+        [-0.32, 0.32].forEach(function(k) {
+          ctx.beginPath(); ctx.arc(cx + k * R, cy - R * 0.26, Math.max(1.4, R * 0.1), 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.strokeStyle = "#3F2A05"; ctx.lineWidth = Math.max(1.6, R * 0.12);
+        ctx.beginPath(); ctx.arc(cx, cy + R * 0.1, R * 0.52, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ── 브러시 자국 ──
+    function brushRadius() {
+      const W = ed.base ? ed.base.width : 800;
+      return Math.max(14, Math.round(W * 0.035));
+    }
+    function drawStroke(ctx, s) {
+      if (!s) return;
+      if (s.tool === "bar" && s.rect) {
+        const r = s.rect;
+        ctx.save();
+        ctx.fillStyle = "#0F172A"; ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.fillStyle = "#FBBF24";
+        ctx.font = "bold " + Math.max(12, Math.round(r.h * 0.34)) + "px 'Pretendard', sans-serif";
+        ctx.textBaseline = "middle";
+        ctx.fillText("개인정보 비식별 가림 처리됨", Math.max(12, Math.round(r.w * 0.02)), Math.round(r.h * 0.52));
+        ctx.restore();
+        return;
+      }
+      if (!s.pts || !s.pts.length) return;
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < s.pts.length; i++) {
+        const p = s.pts[i];
+        ctx.moveTo(p.x + s.r, p.y);
+        ctx.arc(p.x, p.y, s.r, 0, Math.PI * 2);
+      }
+      if (s.tool === "box") {
+        ctx.fillStyle = "#0F172A"; ctx.fill();
+      } else {
+        ctx.clip();
+        const b = getBlurBase();
+        if (b) ctx.drawImage(b, 0, 0);
+      }
+      ctx.restore();
+    }
+    function startStroke(p) {
+      pushHist();
+      const s = { tool: ed.tool === "box" ? "box" : "blur", r: brushRadius(), pts: [{ x: Math.round(p.x), y: Math.round(p.y) }] };
+      ed.strokes.push(s);
+      ed.live = s;
+      scheduleRender();
+    }
+    function addStrokePoint(p) {
+      const s = ed.live;
+      if (!s) return;
+      const last = s.pts[s.pts.length - 1];
+      if (last && Math.hypot(p.x - last.x, p.y - last.y) < s.r * 0.35) return;
+      s.pts.push({ x: Math.round(p.x), y: Math.round(p.y) });
+      scheduleRender();
+    }
+
+    // base → 가림 항목(블러·스마일) → 브러시 자국 순서로 다시 그립니다(가이드 제외)
+    let renderQueued = false;
+    function scheduleRender() {
+      if (renderQueued) return;
+      renderQueued = true;
+      const run = function() { renderQueued = false; renderMask(); };
+      if (window.requestAnimationFrame) requestAnimationFrame(run); else setTimeout(run, 16);
+    }
     function renderMask() {
       const c = document.getElementById("mask-canvas");
       if (!c || !ed.base) return;
       const ctx = c.getContext("2d");
       ctx.clearRect(0, 0, c.width, c.height);
       ctx.drawImage(ed.base, 0, 0);
-      ed.faces.forEach(function(f) { if (f.on) mosaicRegion(ctx, f.x, f.y, f.w, f.h); });
-      if (ed.manual) ctx.drawImage(ed.manual, 0, 0);
+      ed.items.forEach(function(it) {
+        if (!it || it.mode === "off") return;
+        if (it.mode === "smile") drawSmileRect(ctx, it);
+        else { const b = getBlurBase(); if (b) clipDrawBlurred(ctx, b, it.x, it.y, it.w, it.h); }
+      });
+      (ed.strokes || []).forEach(function(s) { drawStroke(ctx, s); });
       renderGuides();
     }
 
-    // 얼굴 박스 가이드(점선 테두리)는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
+    // 점선·선택 테두리·모서리 손잡이는 별도 캔버스에만 그려 저장 이미지에 절대 섞이지 않습니다
     function renderGuides() {
       const g = document.getElementById("mask-guide");
       if (!g || !ed.base) return;
       const ctx = g.getContext("2d");
       ctx.clearRect(0, 0, g.width, g.height);
-      const fs = Math.max(10, Math.round(g.width * 0.021));
-      ed.faces.forEach(function(f, i) {
-        const on = !!f.on;
-        const lw = Math.max(2, Math.round(g.width / 280));
+      const fs = Math.max(10, Math.round(g.width * 0.018));
+      ed.items.forEach(function(it, i) {
+        const on = it.mode !== "off";
+        const sel = (i === ed.sel);
+        const lw = Math.max(2, Math.round(g.width / 300)) + (sel ? 1 : 0);
         ctx.save();
-        ctx.setLineDash(on ? [10, 7] : [4, 5]);
+        ctx.setLineDash(sel ? [] : (on ? [10, 7] : [4, 5]));
         ctx.lineWidth = lw;
-        ctx.strokeStyle = on ? "rgba(251,191,36,0.95)" : "rgba(56,189,248,0.95)";
-        ctx.strokeRect(f.x, f.y, f.w, f.h);
+        ctx.strokeStyle = sel ? "rgba(34,211,238,1)" : (on ? "rgba(251,191,36,0.95)" : "rgba(148,163,184,0.95)");
+        ctx.strokeRect(it.x, it.y, it.w, it.h);
         ctx.setLineDash([]);
-        const label = "얼굴 " + (i + 1) + (on ? " · 눌러서 해제" : " · 해제됨");
-        ctx.font = "700 " + fs + "px 'Pretendard', sans-serif";
+        const label = (it.kind === "face" ? "얼굴 " : "가림 ") + (i + 1) + " · " + (MODE_LABEL[it.mode] || "블러");
+        ctx.font = "800 " + fs + "px 'Pretendard', sans-serif";
         const tw = ctx.measureText(label).width;
-        const ph = Math.round(fs * 1.5), pad = Math.round(fs * 0.45);
-        const ly = f.y - ph - 3 >= 0 ? f.y - ph - 3 : f.y + 2;
-        ctx.fillStyle = on ? "rgba(251,191,36,0.95)" : "rgba(56,189,248,0.95)";
-        ctx.fillRect(f.x, ly, Math.min(tw + pad * 2, g.width - f.x), ph);
+        const ph = Math.round(fs * 1.55), pad = Math.round(fs * 0.45);
+        const ly = it.y - ph - 2 >= 0 ? it.y - ph - 2 : it.y + 2;
+        ctx.fillStyle = sel ? "rgba(34,211,238,1)" : (on ? "rgba(251,191,36,0.95)" : "rgba(148,163,184,0.95)");
+        ctx.fillRect(it.x, ly, Math.min(tw + pad * 2, Math.max(0, g.width - it.x)), ph);
         ctx.fillStyle = "#0F172A";
-        ctx.fillText(label, f.x + pad, ly + Math.round(fs * 1.12));
+        ctx.fillText(label, it.x + pad, ly + Math.round(fs * 1.12));
+        if (sel) {
+          const hs = Math.max(4, Math.round(g.width * 0.007));
+          [[it.x, it.y], [it.x + it.w, it.y], [it.x, it.y + it.h], [it.x + it.w, it.y + it.h]].forEach(function(pt) {
+            ctx.fillStyle = "#FFFFFF"; ctx.lineWidth = 2; ctx.strokeStyle = "rgba(34,211,238,1)";
+            ctx.beginPath(); ctx.rect(pt[0] - hs, pt[1] - hs, hs * 2, hs * 2); ctx.fill(); ctx.stroke();
+          });
+        }
         ctx.restore();
       });
     }
 
-    // 드래그 없이 짧게 누르면 얼굴 박스 토글, 끌면 브러시 그리기
+    // 이동·크기·탭 전환·브러시를 모두 포인터 하나로 처리
     function bindMaskPointer(c) {
-      let start = null, started = false, last = null;
+      let start = null, action = null, hit = -1, startRect = null, moved = false;
       const pt = function(e) {
         const r = c.getBoundingClientRect();
         return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
       };
+      const itemAt = function(p) {
+        for (let i = ed.items.length - 1; i >= 0; i--) {
+          const it = ed.items[i];
+          if (!it) continue;
+          if (p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h) return i;
+        }
+        return -1;
+      };
       c.onpointerdown = function(e) {
         if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (!ed.base) return;
         e.preventDefault();
         try { c.setPointerCapture(e.pointerId); } catch (err) {}
-        start = pt(e); last = start; started = false;
+        const p = pt(e);
+        start = p; moved = false; ed.drawing = false;
+        hit = itemAt(p);
+        if (hit >= 0) {
+          action = "drag";
+          selectItem(hit);
+          const it = ed.items[hit];
+          startRect = { x: it.x, y: it.y };
+        } else {
+          action = "paint";
+          ed.sel = -1; renderItemBar(); renderGuides();
+          startStroke(p);
+        }
       };
       c.onpointermove = function(e) {
-        if (!start) return;
+        if (!start || !action) return;
         e.preventDefault();
         const p = pt(e);
-        if (!started) {
-          if (Math.hypot(p.x - start.x, p.y - start.y) < 6) return;
-          started = true; ed.drawing = true; saveHist(); paintDab(start);
+        if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 5) return;
+        moved = true;
+        if (action === "drag") {
+          const it = ed.items[hit];
+          if (!it) return;
+          if (ed.drawing !== true) { pushHist(); ed.drawing = true; }
+          it.x = Math.max(0, Math.min(c.width - it.w, Math.round(startRect.x + (p.x - start.x))));
+          it.y = Math.max(0, Math.min(c.height - it.h, Math.round(startRect.y + (p.y - start.y))));
+          scheduleRender();
+        } else {
+          ed.drawing = true;
+          addStrokePoint(p);
         }
-        const dx = p.x - last.x, dy = p.y - last.y;
-        const dist = Math.hypot(dx, dy);
-        const step = Math.max(4, Math.round(c.width * 0.018));
-        const n = Math.max(1, Math.min(80, Math.ceil(dist / step)));
-        for (let i = 1; i <= n; i++) paintDab({ x: last.x + dx * i / n, y: last.y + dy * i / n });
-        last = p;
       };
       const finish = function(e) {
         if (!start) return;
         const p = pt(e);
-        const was = started;
-        start = null; started = false; last = null; ed.drawing = false;
-        if (!was) toggleFaceAt(p);
+        const wasMove = moved, wasAction = action, wasHit = hit;
+        start = null; action = null; startRect = null; moved = false; hit = -1; ed.drawing = false; ed.live = null;
+        if (wasAction === "paint") {
+          if (!wasMove) addStrokePoint(p);   // 한 점만 찍어도 그 자리를 가립니다
+          renderMask();
+        } else if (wasAction === "drag") {
+          if (!wasMove) { cycleItem(wasHit); }
+          else { renderMask(); }
+        }
+        renderItemBar();
       };
       c.onpointerup = finish;
-      c.onpointercancel = function() { start = null; started = false; last = null; ed.drawing = false; renderMask(); };
+      c.onpointercancel = function() { start = null; action = null; startRect = null; moved = false; hit = -1; ed.drawing = false; ed.live = null; renderMask(); };
     }
 
-    function paintDab(p) {
-      const c = document.getElementById("mask-canvas");
-      if (!c || !ed.base || !ed.manual) return;
-      const ctx = c.getContext("2d");
-      const mc = ed.manual.getContext("2d");
-      const r = Math.max(18, Math.round(c.width * 0.038));
-      if (ed.tool === "box") {
-        [ctx, mc].forEach(function(t) {
-          t.fillStyle = "#0F172A";
-          t.beginPath(); t.arc(p.x, p.y, r, 0, Math.PI * 2); t.fill();
-        });
-        return;
-      }
-      const x0 = Math.max(0, Math.round(p.x - r)), y0 = Math.max(0, Math.round(p.y - r));
-      const w = Math.min(c.width - x0, r * 2), h = Math.min(c.height - y0, r * 2);
-      if (w <= 0 || h <= 0) return;
-      const blk = Math.max(8, Math.round(c.width * 0.02));
-      let d;
-      try { d = ed.base.getContext("2d").getImageData(x0, y0, w, h).data; } catch (e) { return; }
-      for (let py = 0; py < h; py += blk) {
-        for (let px = 0; px < w; px += blk) {
-          const i = (py * w + px) * 4;
-          const col = "rgb(" + d[i] + "," + d[i + 1] + "," + d[i + 2] + ")";
-          const bw = Math.min(blk, w - px), bh = Math.min(blk, h - py);
-          ctx.fillStyle = col; ctx.fillRect(x0 + px, y0 + py, bw, bh);
-          mc.fillStyle = col; mc.fillRect(x0 + px, y0 + py, bw, bh);
-        }
-      }
+    // ── 항목 조작: 선택 · 탭 전환 · 모드 변경 · 크기 · 삭제 ──
+    function selectItem(i) {
+      if (i < 0 || i >= ed.items.length) return;
+      ed.sel = i;
+      renderItemBar(); renderGuides();
+    }
+    function cycleItem(i) {
+      const it = ed.items[i];
+      if (!it) return;
+      pushHist();
+      it.mode = it.mode === "blur" ? "smile" : (it.mode === "smile" ? "off" : "blur");
+      ed.sel = i;
+      renderMask(); renderItemBar();
+      mmStatus((it.kind === "face" ? "얼굴 " : "가림 ") + (i + 1) + " — " + (MODE_LABEL[it.mode] || "블러") +
+        (it.mode === "off" ? "로 껐습니다(확정 시 이 부분은 가려지지 않습니다)." : "로 바꿨습니다.") +
+        " 한 번 더 누르면 다음 상태로 넘어갑니다.", it.mode === "off" ? "warn" : "ok");
+    }
+    function setItemMode(mode) {
+      const it = selectedItem();
+      if (!it) return;
+      pushHist();
+      it.mode = (mode === "smile" || mode === "off") ? mode : "blur";
+      renderMask(); renderItemBar();
+      mmStatus((it.kind === "face" ? "얼굴 " : "가림 ") + (ed.sel + 1) + "을 " + (MODE_LABEL[it.mode] || "블러") + "(으)로 바꿨습니다.", it.mode === "off" ? "warn" : "ok");
+    }
+    function addMaskItem(mode) {
+      if (!ed.base) return;
+      pushHist();
+      const W = ed.base.width, H = ed.base.height;
+      const w = Math.max(24, Math.round(W * 0.2));
+      const h = Math.max(24, Math.round(w * 1.25));
+      const it = { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w: w, h: h, w0: w, h0: h,
+                   mode: mode === "smile" ? "smile" : "blur", kind: "manual" };
+      ed.items.push(it);
+      ed.sel = ed.items.length - 1;
+      renderMask(); renderItemBar();
+      mmStatus("가운데에 " + (it.mode === "smile" ? "😊 스마일" : "블러") + " 상자를 놓았습니다. 사진 위에서 끌어 옮기고 ＋/－로 크기를 맞춰 주세요.", "ok");
+    }
+    function resizeSelected(dir) {
+      const it = selectedItem();
+      if (!it || !ed.base) return;
+      pushHist();
+      const k = dir > 0 ? 1.12 : (1 / 1.12);
+      const W = ed.base.width, H = ed.base.height;
+      const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      const w = Math.max(16, Math.min(W, Math.round(it.w * k)));
+      const h = Math.max(16, Math.min(H, Math.round(it.h * k)));
+      it.w = w; it.h = h;
+      it.x = Math.max(0, Math.min(W - w, Math.round(cx - w / 2)));
+      it.y = Math.max(0, Math.min(H - h, Math.round(cy - h / 2)));
+      renderMask(); renderItemBar();
+    }
+    function deleteSelected() {
+      const it = selectedItem();
+      if (!it) return;
+      pushHist();
+      ed.items.splice(ed.sel, 1);
+      ed.sel = -1;
+      renderMask(); renderItemBar();
+      mmStatus("가림 항목을 지웠습니다. 되돌리기로 복구할 수 있습니다.", "info");
+    }
+    function renderItemBar() {
+      const bar = document.getElementById("mm-item-bar");
+      if (!bar) return;
+      const it = selectedItem();
+      if (!it) { bar.classList.add("hidden"); return; }
+      bar.classList.remove("hidden");
+      const nameEl = document.getElementById("mm-item-name");
+      if (nameEl) nameEl.textContent = (it.kind === "face" ? "얼굴 " : "가림 상자 ") + (ed.sel + 1);
+      const sizeEl = document.getElementById("mm-item-size");
+      if (sizeEl) sizeEl.textContent = Math.round((it.w / (it.w0 || it.w)) * 100) + "%";
+      [["mm-mode-blur", "blur"], ["mm-mode-smile", "smile"], ["mm-mode-off", "off"]].forEach(function(pair) {
+        const b = document.getElementById(pair[0]);
+        if (b) b.classList.toggle("is-on", it.mode === pair[1]);
+      });
     }
 
-    // 짧은 탭/클릭이 얼굴 박스 안이면 그 얼굴만 해제·재적용
-    function toggleFaceAt(p) {
-      for (let i = ed.faces.length - 1; i >= 0; i--) {
-        const f = ed.faces[i];
-        if (p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h) {
-          saveHist();
-          f.on = !f.on;
-          f.manualOff = !f.on;
-          renderMask();
-          mmStatus(f.on
-            ? ("얼굴 " + (i + 1) + " 모자이크를 다시 적용했습니다. 확정하면 이 얼굴은 가려진 채 저장됩니다.")
-            : ("얼굴 " + (i + 1) + " 모자이크를 해제했습니다. 다시 누르면 재적용됩니다."), f.on ? "ok" : "warn");
-          return true;
-        }
-      }
-      return false;
+    // ── 되돌리기 (항목·브러시 상태 스냅샷) ──
+    function snapshot() {
+      return JSON.stringify({ items: ed.items, strokes: ed.strokes, sel: ed.sel });
     }
-
-    function setMaskTool(t) { ed.tool = t; }
-
-    function saveHist() {
-      if (!ed.manual) return;
-      const c = document.getElementById("mask-canvas");
-      if (ed.history.length > 15) ed.history.shift();
-      ed.history.push({ manual: ed.manual.toDataURL(), faces: ed.faces.map(f => Object.assign({}, f)) });
-      if (c && !ed.base) return;
+    function pushHist() {
+      const s = snapshot();
+      if (ed.history[ed.history.length - 1] === s) return;
+      ed.history.push(s);
+      if (ed.history.length > 20) ed.history.shift();
     }
-
-    function restoreState(st) {
-      if (!st || !ed.manual) return;
-      const img = new Image();
-      img.onload = function() {
-        const mc = ed.manual.getContext("2d");
-        mc.clearRect(0, 0, ed.manual.width, ed.manual.height);
-        mc.drawImage(img, 0, 0, ed.manual.width, ed.manual.height);
-        ed.faces = (st.faces || []).map(f => Object.assign({}, f));
-        renderMask();
-      };
-      img.src = st.manual;
+    function restoreState(text) {
+      let st = null;
+      try { st = JSON.parse(text); } catch (e) { return; }
+      ed.items = (st.items || []).map(function(it) { return Object.assign({}, it); });
+      ed.strokes = (st.strokes || []).map(function(s) {
+        const o = Object.assign({}, s);
+        o.pts = (s.pts || []).map(function(p) { return { x: p.x, y: p.y }; });
+        if (s.rect) o.rect = { x: s.rect.x, y: s.rect.y, w: s.rect.w, h: s.rect.h };
+        return o;
+      });
+      ed.sel = (typeof st.sel === "number" && st.sel < ed.items.length) ? st.sel : -1;
+      ed.live = null;
+      renderMask(); renderItemBar();
     }
-
     function undoMask() {
-      if (!ed.manual || ed.history.length <= 1) return;
-      ed.history.pop();
-      restoreState(ed.history[ed.history.length - 1]);
+      if (!ed.history.length) { mmStatus("되돌릴 내용이 없습니다.", "info"); return; }
+      restoreState(ed.history.pop());
       mmStatus("한 단계 되돌렸습니다.", "info");
     }
-
     function resetMaskCanvas() {
-      if (!ed.base || !ed.manual) return;
-      ed.manual.getContext("2d").clearRect(0, 0, ed.manual.width, ed.manual.height);
-      ed.faces = (ed.autoFaces || []).map(f => Object.assign({}, f, { on: true, manualOff: false }));
-      ed.history = [];
-      renderMask();
-      saveHist();
-      mmStatus(ed.faces.length
-        ? ("처음 상태(자동 모자이크 얼굴 " + ed.faces.length + "곳)로 되돌렸습니다.", "info")
+      if (!ed.base) return;
+      pushHist();
+      ed.strokes = []; ed.live = null;
+      ed.items = (ed.autoItems || []).map(function(it) { return Object.assign({}, it); });
+      ed.sel = ed.items.length ? 0 : -1;
+      renderMask(); renderItemBar();
+      mmStatus(ed.items.length
+        ? ("처음 상태(자동으로 찾은 얼굴 " + ed.items.length + "곳 블러)로 되돌렸습니다.", "info")
         : "처음 상태로 되돌렸습니다.", "info");
     }
 
     function autoMaskInbodyHeader() {
-      if (!ed.base || !ed.manual) return;
-      saveHist();
-      const c = document.getElementById("mask-canvas");
-      paintInbodyHeader(ed.manual.getContext("2d"), c.width, c.height);
+      if (!ed.base) return;
+      pushHist();
+      const W = ed.base.width, H = ed.base.height;
+      ed.strokes.push({ tool: "bar", rect: { x: 0, y: 0, w: W, h: Math.max(18, Math.round(H * 0.14)) } });
       renderMask();
+      mmStatus("인바디 결과지 상단(이름·회원번호 영역)을 가렸습니다.", "ok");
     }
     // 인바디 결과지 상단(이름·회원번호 영역) 가림
     function paintInbodyHeader(ctx, W, H) {
@@ -1031,17 +1327,25 @@
       ctx.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
     }
 
-    // 가이드 테두리 없이 모자이크만 합성한 결과 (main 캔버스에는 guide가 그려지지 않음)
+    function setMaskTool(t) { ed.tool = (t === "box") ? "box" : "blur"; syncToolButtons(); }
+    function syncToolButtons() {
+      const b = document.getElementById("tool-blur");
+      const x = document.getElementById("tool-box");
+      if (b) b.classList.toggle("is-on", ed.tool !== "box");
+      if (x) x.classList.toggle("is-on", ed.tool === "box");
+    }
+
+    // 가이드 테두리 없이 가림만 합성한 결과 (main 캔버스에는 guide가 그려지지 않음)
     function exportMaskedUrl() {
       renderMask();
       return document.getElementById("mask-canvas").toDataURL("image/jpeg", 0.85);
     }
 
-    // 자동 모자이크 직후 슬롯 썸네일도 가려진 상태로 보여 줍니다
+    // 자동 블러 직후 슬롯 썸네일도 가려진 상태로 보여 줍니다
     function syncAutoThumb() {
       const m = document.getElementById("mask-modal");
       if (!m || m.classList.contains("hidden") || !ed.slotKey) return;
-      if (!ed.faces.some(f => f.on)) return;
+      if (!ed.items.some(function(it) { return it.mode !== "off"; })) return;
       const list = slotMedia[ed.slotKey] || [];
       if (!list[ed.slotIndex]) return;
       list[ed.slotIndex].src = exportMaskedUrl();
@@ -1050,7 +1354,7 @@
 
     function autoMaskFaces() {
       if (!ed.base) return;
-      saveHist();
+      pushHist();
       mmStatus("얼굴을 다시 찾는 중입니다…", "info");
       detectAndMaskFaces(ed.token);
     }
@@ -1060,6 +1364,11 @@
       if (!list[ed.slotIndex]) { closeMaskModal(); return; }
       list[ed.slotIndex].src = exportMaskedUrl();
       closeMaskModal(); renderSlots();
+    }
+    function closeMaskModal() {
+      const m = document.getElementById("mask-modal");
+      m.classList.add("hidden"); m.classList.remove("flex");
+      ed.live = null; ed.drawing = false;
     }
     function closeMaskModal() { const m = document.getElementById("mask-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
 
@@ -1178,7 +1487,7 @@
     renderSlots();
   </script>
 
-  <!-- 자동 얼굴 탐지: 브라우저 안에서만 실행(서버·API 키 불필요). 모델 로드 실패 시 수동 모자이크로 자동 대체 -->
+  <!-- 자동 얼굴 탐지: 브라우저 안에서만 실행(서버·API 키 불필요). 모델 로드 실패 시 수동 블러·스마일 상자로 대체 -->
   <script type="module">
     let faceDetectorPromise = null;
     function getFaceDetector() {
