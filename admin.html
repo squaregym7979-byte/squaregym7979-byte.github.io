@@ -26,6 +26,14 @@
     .mm-size { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px;
       border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; color: #0F172A;
       font-family: inherit; font-size: 14px; font-weight: 900; line-height: 1; cursor: pointer; }
+    /* 금칙어에 걸린 입력칸을 눈에 띄게 표시(잠깐 깜박임) */
+    .sg-hit { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.45) !important; border-color: #DC2626 !important; background: #FEF2F2 !important; transition: box-shadow .15s ease; }
+    /* 저장 중 버튼 로딩 표시 */
+    #af-save-btn[disabled] { cursor: progress; opacity: .78; }
+    .sg-spinner { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px;
+      border: 2px solid rgba(255,255,255,.45); border-top-color: #FFFFFF; border-radius: 50%;
+      animation: sg-spin .7s linear infinite; }
+    @keyframes sg-spin { to { transform: rotate(360deg); } }
   </style>
   <script src="./config.js"></script>
 </head>
@@ -60,8 +68,8 @@
 
       <!-- 상단 툴바: 모바일 2열 · 넓은 화면 4열 균일 격자 -->
       <div id="mm-toolbar" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        <button type="button" id="tool-blur" onclick="setMaskTool('blur')" class="mm-btn is-on">🌀 블러 브러시</button>
-        <button type="button" id="tool-box" onclick="setMaskTool('box')" class="mm-btn">⬛ 블랙 브러시</button>
+        <button type="button" id="tool-blur" onclick="setMaskTool('blur')" title="누르면 직접 문질러 칠하는 모드가 켜집니다(한 번 더 누르면 꺼짐)" class="mm-btn">🖌️ 블러 브러시</button>
+        <button type="button" id="tool-box" onclick="setMaskTool('box')" title="누르면 검정으로 문질러 칠하는 모드가 켜집니다(한 번 더 누르면 꺼짐)" class="mm-btn">🖌️ 블랙 브러시</button>
         <button type="button" onclick="addMaskItem('blur')" class="mm-btn">➕ 블러 상자</button>
         <button type="button" onclick="addMaskItem('smile')" class="mm-btn">😊 스마일 상자</button>
         <button type="button" onclick="autoMaskFaces()" class="mm-btn">🙂 얼굴 자동 인식</button>
@@ -101,9 +109,26 @@
         </div>
       </div>
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span class="text-[11px] text-slate-500 leading-relaxed">박스를 <b>끌면 이동</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 해제</b>로 바뀝니다. 빈 곳을 끌면 브러시로 칠해집니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
+        <span class="text-[11px] text-slate-500 leading-relaxed">박스를 <b>끌면 이동</b>, <b>모서리를 끌면 크기 조절</b>, <b>짧게 누르면 블러 ↔ 스마일 ↔ 해제</b>로 바뀝니다. 새 가림은 <b>➕ 블러 상자·😊 스마일 상자</b> 버튼으로만 추가되고, 사진의 빈 곳을 눌러도 상자가 생기지 않습니다. 가이드선·선택 테두리는 저장 이미지에 남지 않습니다.</span>
         <button type="button" onclick="saveMaskedImage()" class="shrink-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#03C75A] text-white font-extrabold text-xs">✅ 가린 이미지로 확정</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 완성된 사진을 크게 확인하는 미리보기 라이트박스 -->
+  <div id="preview-modal" class="fixed inset-0 bg-slate-950/85 hidden items-center justify-center p-3 z-[60]" onclick="closePreview()">
+    <div class="w-full max-w-3xl space-y-2" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-2 text-white">
+        <div class="min-w-0">
+          <p id="pv-title" class="text-sm font-extrabold leading-snug">사진 크게 보기</p>
+          <p id="pv-sub" class="text-[11px] font-semibold text-white/70 leading-snug"></p>
+        </div>
+        <button type="button" onclick="closePreview()" aria-label="닫기" class="shrink-0 w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 text-white text-base font-bold">✕</button>
+      </div>
+      <div class="bg-slate-900/60 rounded-2xl p-2 flex items-center justify-center overflow-hidden">
+        <img id="pv-img" src="" alt="사진 크게 보기" class="block max-h-[74vh] max-w-full object-contain rounded-xl" />
+      </div>
+      <p class="text-center text-[10.5px] font-bold text-white/60">손가락으로 벌려 확대하거나, 사진을 길게 눌러 저장할 수 있습니다.</p>
     </div>
   </div>
 
@@ -145,7 +170,7 @@
           <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">카톡·메모 <b>후기 글 캡처</b>를 올리면 <b>제목 · 핵심 요약(2~3줄) · 후기 원문 · 운동 목적 · 운동 기간</b>을 자동으로 채웁니다. 인바디·식단·운동 사진은 아래 칸에 나눠 담고(여러 장 가능), 얼굴 블러 가림도 자동 적용합니다. 동의서 사진은 올리지 않아도 됩니다.</p>
         </div>
         <label class="cursor-pointer shrink-0 px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-extrabold text-center">
-          📷 사진·후기 캡처 선택
+          📤 사진·후기 캡처 업로드
           <input type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
         </label>
       </div>
@@ -292,9 +317,31 @@
       <div id="compliance-warn" class="hidden rounded-xl bg-red-50 border border-red-200 p-3 text-red-700 font-bold"></div>
 
       <div class="flex flex-col sm:flex-row gap-2.5">
-        <button type="submit" class="flex-1 py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold text-sm">구글 시트에 저장하고 전 지점 반영 →</button>
+        <button type="submit" id="af-save-btn" class="flex-1 py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold text-sm">구글 시트에 저장하고 전 지점 반영 →</button>
       </div>
     </form>
+
+    <!-- 등록된 후기 관리: 불러오기 → 내용 수정 · 공개/숨김 · 삭제 -->
+    <div class="rounded-2xl border-2 border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold text-slate-800">🗂️ 등록된 후기 관리 (수정 · 공개/숨김 · 삭제)</div>
+          <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">구글 시트에 저장된 후기를 지점별로 불러와 내용을 고치거나, 홈페이지 공개를 잠시 숨기거나, 잘못 올린 후기를 삭제할 수 있습니다.</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <select id="rv-branch" onchange="renderReviewAdmin()" class="text-[11px] font-bold border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-slate-700">
+            <option value="">전 지점</option>
+            <option value="dangsan">당산점</option>
+            <option value="yangcheon">양천향교점</option>
+            <option value="jeungsan">증산점</option>
+            <option value="gajwa">가좌점</option>
+          </select>
+          <button type="button" id="rv-reload" onclick="loadReviewList()" class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-extrabold">🔄 목록 불러오기</button>
+        </div>
+      </div>
+      <p id="rv-status" class="hidden text-[11px] font-bold leading-relaxed"></p>
+      <div id="rv-list" class="space-y-2"></div>
+    </div>
   </div>
 
   <script>
@@ -341,9 +388,15 @@
       const f = document.getElementById("lock-pw");
       if (f) { f.value = ""; f.focus(); }
     }
+    let rvLoadedOnce = false;
     function showAdminScreen() {
       if (lockEl) { lockEl.classList.add("hidden"); lockEl.classList.remove("flex"); }
       if (appEl) appEl.style.display = "";
+      // 처음 열릴 때 등록된 후기 목록을 한 번 자동으로 불러옵니다(버튼으로 다시 불러올 수 있음).
+      if (!rvLoadedOnce && typeof loadReviewList === "function") {
+        rvLoadedOnce = true;
+        setTimeout(function () { loadReviewList(); }, 300);
+      }
     }
     function sessionUnlocked() {
       try { return sessionStorage.getItem(PW_SESSION_KEY) === "1"; } catch (e) { return false; }
@@ -420,7 +473,9 @@
         lockMsg("이 브라우저에서는 잠금 해제를 지원하지 않습니다. HTTPS 주소(https://squaregym7979-byte.github.io/admin.html)로 접속해 주세요.");
       }
     })();
-    const FORBIDDEN = ["최대","최고","가장","100%","무조건","유일","완치","치료","시술","처방","기적"];
+    // 표시광고법·의료법상 실제로 위험한 의료·보장 표현만 막습니다.
+    //  · 2026-12-15: "가장 좋은 시작"처럼 회원 후기에 자연스럽게 쓰이는 일상 표현('가장')은 저장을 막지 않도록 제외했습니다.
+    const FORBIDDEN = ["최대", "최고", "100%", "무조건", "유일", "완치", "치료", "시술", "처방", "기적"];
     const SLOT_KEYS = ["inbody", "diet", "photo", "log"];
     // 칸별 사진 목록: { src: 가린(비식별) 이미지, orig: 원본 } — 한 칸에 여러 장 담을 수 있고, 필수 칸은 없습니다.
     const slotMedia = { inbody: [], diet: [], photo: [], log: [] };
@@ -455,10 +510,11 @@
           const editBtn = gif
             ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold" title="움짤(GIF) 원본 유지 — 자동 얼굴 블러·재인코딩 생략">🎞️ 원본</span>`
             : `<button type="button" onclick="openMask('${k}',${i})" class="px-1.5 py-0.5 rounded bg-[#0F172A] text-white text-[10px] font-bold">편집</button>`;
-          return `<div class="shrink-0">
-            <img src="${item.src}" alt="${SLOT_TEXT[k]} 사진 ${i + 1}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300" />
-            <div class="flex items-center gap-1 mt-1">
+          return `<div class="shrink-0 text-center">
+            <img src="${item.src}" alt="${SLOT_TEXT[k]} 사진 ${i + 1}" class="w-16 h-16 object-cover rounded-lg border border-emerald-300 cursor-zoom-in" onclick="openPreviewAt('${k}',${i})" title="눌러서 완성 이미지를 크게 봅니다" />
+            <div class="flex items-center justify-center gap-1 mt-1">
               ${editBtn}
+              <button type="button" onclick="openPreviewAt('${k}',${i})" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white text-slate-600 text-[10px] font-bold" title="완성된 사진을 크게 보기">🔍</button>
               <button type="button" onclick="removeSlotImage('${k}',${i})" class="px-1.5 py-0.5 rounded border border-red-200 bg-white text-red-600 text-[10px] font-bold">삭제</button>
             </div>
           </div>`;
@@ -471,7 +527,7 @@
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <label class="cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] text-[11px] font-bold">
-              📷 사진 추가
+              📤 사진 업로드
               <input type="file" accept="image/*" multiple class="hidden" onchange="handleSlotUpload(event,'${k}')" />
             </label>
             ${move}
@@ -490,7 +546,7 @@
     // ---- Canvas 가림 에디터 (자동 얼굴 블러 · 😊 스마일 스티커 + 수동 브러시) ----
     //  · 레이어 구조: base(원본 축소본) → 가림 항목(블러·스마일) → 브러시 자국 → guide(점선·선택 테두리, 저장 안 됨)
     //  · 자동 탐지(MediaPipe FaceDetector)는 브라우저 안에서만 돌고 서버·API 키가 필요 없습니다.
-    let ed = { slotKey: null, slotIndex: null, tool: "blur", history: [], drawing: false, img: null,
+    let ed = { slotKey: null, slotIndex: null, tool: "blur", brushArmed: false, history: [], drawing: false, img: null,
                base: null, blurBase: null, items: [], autoItems: [], strokes: [], live: null, sel: -1, token: 0 };
 
     function newCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
@@ -906,7 +962,7 @@
       }
       const dataUrl = item.orig || item.src;
       const token = ++ed.token;
-      ed.slotKey = k; ed.slotIndex = index; ed.tool = "blur"; ed.history = []; ed.drawing = false;
+      ed.slotKey = k; ed.slotIndex = index; ed.tool = "blur"; ed.brushArmed = false; ed.history = []; ed.drawing = false;
       ed.base = null; ed.blurBase = null; ed.img = null;
       ed.items = []; ed.autoItems = []; ed.strokes = []; ed.live = null; ed.sel = -1;
       syncToolButtons(); renderItemBar();
@@ -1227,9 +1283,13 @@
       });
     }
 
-    // 이동·크기·탭 전환·브러시를 모두 포인터 하나로 처리
+    // 이동·크기 조절·탭 전환·브러시를 포인터 하나로 처리합니다.
+    //  · 사진의 빈 곳을 누르거나 끌어도 새 블러/스마일 박스가 생기지 않습니다
+    //    (새 가림은 '➕ 블러 상자'·'😊 스마일 상자' 버튼을 눌렀을 때만 추가).
+    //  · 상자는 끌어 이동, 모서리(손잡이)를 끌어 크기 조절, 짧게 누르면 블러↔스마일↔해제.
+    //  · 브러시로 직접 칠하기는 위 브러시 도구를 눌러 켜 두었을 때만 동작합니다(터치 오작동 방지).
     function bindMaskPointer(c) {
-      let start = null, action = null, hit = -1, startRect = null, moved = false;
+      let start = null, action = null, hit = -1, startRect = null, corner = "", moved = false;
       const pt = function(e) {
         const r = c.getBoundingClientRect();
         return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
@@ -1242,27 +1302,46 @@
         }
         return -1;
       };
+      // 선택된 상자의 모서리 손잡이를 잡았는지 확인합니다.
+      const cornerAt = function(it, p) {
+        if (!it) return "";
+        const pad = Math.max(10, Math.round(Math.min(it.w, it.h) * 0.22));
+        const near = function(a, b) { return Math.abs(a - b) <= pad; };
+        const left = near(p.x, it.x), right = near(p.x, it.x + it.w);
+        const top = near(p.y, it.y), bottom = near(p.y, it.y + it.h);
+        if (top && left) return "nw";
+        if (top && right) return "ne";
+        if (bottom && left) return "sw";
+        if (bottom && right) return "se";
+        return "";
+      };
       c.onpointerdown = function(e) {
         if (e.pointerType === "mouse" && e.button !== 0) return;
         if (!ed.base) return;
         e.preventDefault();
         try { c.setPointerCapture(e.pointerId); } catch (err) {}
         const p = pt(e);
-        start = p; moved = false; ed.drawing = false;
+        start = p; moved = false; ed.drawing = false; corner = "";
         hit = itemAt(p);
         if (hit >= 0) {
-          action = "drag";
-          selectItem(hit);
           const it = ed.items[hit];
-          startRect = { x: it.x, y: it.y };
-        } else {
+          selectItem(hit);
+          corner = cornerAt(it, p);
+          action = corner ? "resize" : "drag";
+          startRect = { x: it.x, y: it.y, w: it.w, h: it.h };
+          c.style.cursor = corner ? "nwse-resize" : "move";
+        } else if (ed.brushArmed) {
           action = "paint";
           ed.sel = -1; renderItemBar(); renderGuides();
           startStroke(p);
+        } else {
+          // 빈 곳을 눌렀을 때: 새 상자를 만들지 않고 선택만 해제합니다.
+          action = "none";
+          if (ed.sel !== -1) { ed.sel = -1; renderItemBar(); renderGuides(); mmStatus("박스를 누르면 선택됩니다. 새로 가리려면 ‘➕ 블러 상자’나 ‘😊 스마일 상자’를 눌러 주세요.", "info"); }
         }
       };
       c.onpointermove = function(e) {
-        if (!start || !action) return;
+        if (!start || !action || action === "none") return;
         e.preventDefault();
         const p = pt(e);
         if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 5) return;
@@ -1274,6 +1353,23 @@
           it.x = Math.max(0, Math.min(c.width - it.w, Math.round(startRect.x + (p.x - start.x))));
           it.y = Math.max(0, Math.min(c.height - it.h, Math.round(startRect.y + (p.y - start.y))));
           scheduleRender();
+        } else if (action === "resize") {
+          const it = ed.items[hit];
+          if (!it) return;
+          if (ed.drawing !== true) { pushHist(); ed.drawing = true; }
+          const dx = p.x - start.x, dy = p.y - start.y;
+          let x0 = startRect.x, y0 = startRect.y, x1 = startRect.x + startRect.w, y1 = startRect.y + startRect.h;
+          if (corner.indexOf("w") !== -1) x0 = startRect.x + dx;
+          if (corner.indexOf("e") !== -1) x1 = startRect.x + startRect.w + dx;
+          if (corner.indexOf("n") !== -1) y0 = startRect.y + dy;
+          if (corner.indexOf("s") !== -1) y1 = startRect.y + startRect.h + dy;
+          x0 = Math.max(0, Math.min(c.width - 16, x0));
+          y0 = Math.max(0, Math.min(c.height - 16, y0));
+          x1 = Math.max(x0 + 16, Math.min(c.width, x1));
+          y1 = Math.max(y0 + 16, Math.min(c.height, y1));
+          it.x = Math.round(x0); it.y = Math.round(y0);
+          it.w = Math.round(x1 - x0); it.h = Math.round(y1 - y0);
+          scheduleRender();
         } else {
           ed.drawing = true;
           addStrokePoint(p);
@@ -1283,18 +1379,21 @@
         if (!start) return;
         const p = pt(e);
         const wasMove = moved, wasAction = action, wasHit = hit;
-        start = null; action = null; startRect = null; moved = false; hit = -1; ed.drawing = false; ed.live = null;
+        start = null; action = null; startRect = null; moved = false; hit = -1; corner = ""; ed.drawing = false; ed.live = null;
+        c.style.cursor = ed.brushArmed ? "crosshair" : "default";
         if (wasAction === "paint") {
           if (!wasMove) addStrokePoint(p);   // 한 점만 찍어도 그 자리를 가립니다
           renderMask();
         } else if (wasAction === "drag") {
           if (!wasMove) { cycleItem(wasHit); }
           else { renderMask(); }
+        } else {
+          renderMask();
         }
         renderItemBar();
       };
       c.onpointerup = finish;
-      c.onpointercancel = function() { start = null; action = null; startRect = null; moved = false; hit = -1; ed.drawing = false; ed.live = null; renderMask(); };
+      c.onpointercancel = function() { start = null; action = null; startRect = null; moved = false; hit = -1; corner = ""; ed.drawing = false; ed.live = null; renderMask(); };
     }
 
     // ── 항목 조작: 선택 · 탭 전환 · 모드 변경 · 크기 · 삭제 ──
@@ -1431,12 +1530,24 @@
       ctx.fillText("개인정보 비식별 가림 처리됨", 16, Math.round(h * 0.62));
     }
 
-    function setMaskTool(t) { ed.tool = (t === "box") ? "box" : "blur"; syncToolButtons(); }
+    // 브러시 도구: 누르면 '직접 칠하기 모드'가 켜지고, 한 번 더 누르면 꺼집니다.
+    //  기본 상태는 꺼짐이라 사진 빈 곳을 실수로 터치해도 블러가 발리지 않습니다.
+    function setMaskTool(t) {
+      const tool = (t === "box") ? "box" : "blur";
+      ed.brushArmed = !(ed.brushArmed && ed.tool === tool);
+      ed.tool = tool;
+      syncToolButtons();
+      const c = document.getElementById("mask-canvas");
+      if (c) c.style.cursor = ed.brushArmed ? "crosshair" : "default";
+      mmStatus(ed.brushArmed
+        ? (tool === "box" ? "검정" : "블러") + " 브러시를 켰습니다. 사진 위를 문질러 칠하세요. 끄려면 같은 버튼을 한 번 더 누르세요."
+        : "브러시를 껏습니다. 사진 위에서는 상자 선택 · 이동 · 크기 조절만 됩니다.", ed.brushArmed ? "ok" : "info");
+    }
     function syncToolButtons() {
       const b = document.getElementById("tool-blur");
       const x = document.getElementById("tool-box");
-      if (b) b.classList.toggle("is-on", ed.tool !== "box");
-      if (x) x.classList.toggle("is-on", ed.tool === "box");
+      if (b) b.classList.toggle("is-on", !!ed.brushArmed && ed.tool !== "box");
+      if (x) x.classList.toggle("is-on", !!ed.brushArmed && ed.tool === "box");
     }
 
     // 가이드 테두리 없이 가림만 합성한 결과 (main 캔버스에는 guide가 그려지지 않음)
@@ -1463,18 +1574,52 @@
       detectAndMaskFaces(ed.token);
     }
 
+    // 확정하면 슬롯 썸네일에 바로 반영하고, 가려진 결과를 '크게 보기'로 보여 줍니다.
     function saveMaskedImage() {
       const list = ed.slotKey ? (slotMedia[ed.slotKey] || []) : [];
       if (!list[ed.slotIndex]) { closeMaskModal(); return; }
-      list[ed.slotIndex].src = exportMaskedUrl();
+      const slotKey = ed.slotKey, slotIndex = ed.slotIndex;
+      list[slotIndex].src = exportMaskedUrl();
       closeMaskModal(); renderSlots();
+      openPreview(list[slotIndex].src,
+        SLOT_LABELS[slotKey] + " " + (slotIndex + 1) + "번째 사진 — 가린 이미지로 확정했습니다",
+        "홈페이지에는 이 가려진 이미지가 올라갑니다. 다시 손보려면 썸네일의 ‘편집’을 눌러 주세요.");
     }
     function closeMaskModal() {
       const m = document.getElementById("mask-modal");
+      if (!m) return;
       m.classList.add("hidden"); m.classList.remove("flex");
       ed.live = null; ed.drawing = false;
     }
-    function closeMaskModal() { const m = document.getElementById("mask-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+    // ── 완성된 사진 크게 보기(라이트박스) ──
+    function openPreviewAt(k, i) {
+      const item = (slotMedia[k] || [])[i];
+      if (!item) return;
+      openPreview(item.src, SLOT_LABELS[k] + " " + (i + 1) + "번째 사진",
+        item.isGif ? "움짤(GIF) 원본 그대로 — 자동 얼굴 가림이 적용되지 않습니다." : "가려진 이미지 — 홈페이지에는 이 상태로 올라갑니다.");
+    }
+    function openPreview(src, title, sub) {
+      const m = document.getElementById("preview-modal");
+      const img = document.getElementById("pv-img");
+      if (!m || !img || !src) return;
+      img.src = src;
+      const t = document.getElementById("pv-title"); if (t) t.textContent = title || "사진 크게 보기";
+      const s = document.getElementById("pv-sub"); if (s) s.textContent = sub || "";
+      m.classList.remove("hidden"); m.classList.add("flex");
+    }
+    function closePreview() {
+      const m = document.getElementById("preview-modal");
+      if (!m) return;
+      m.classList.add("hidden"); m.classList.remove("flex");
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      const pv = document.getElementById("preview-modal");
+      if (pv && !pv.classList.contains("hidden")) { closePreview(); return; }
+      const mm = document.getElementById("mask-modal");
+      if (mm && !mm.classList.contains("hidden")) closeMaskModal();
+    });
 
     // 핵심 요약: 한 줄에 하나, 최대 3줄
     function summaryLinesFromForm() {
@@ -1547,6 +1692,43 @@
       syncYoutubeField();
     }
 
+    // ── 금칙어가 걸린 입력칸으로 자동 이동 + 그 단어를 선택해 커서를 잡아 줍니다 ──
+    const COMPLIANCE_FIELDS = [
+      { id: "af-headline", label: "제목" },
+      { id: "af-summary", label: "핵심 요약" },
+      { id: "af-review", label: "후기 원문" },
+      { id: "af-log-note", label: "코칭 메모" }
+    ];
+    function focusForbiddenWord(word) {
+      if (!word) return "";
+      for (let i = 0; i < COMPLIANCE_FIELDS.length; i++) {
+        const f = COMPLIANCE_FIELDS[i];
+        const el = document.getElementById(f.id);
+        if (!el) continue;
+        const at = String(el.value || "").indexOf(word);
+        if (at === -1) continue;
+        try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { el.scrollIntoView(); }
+        try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+        try { el.setSelectionRange(at, at + word.length); } catch (e) {}
+        el.classList.add("sg-hit");
+        setTimeout(function () { el.classList.remove("sg-hit"); }, 2800);
+        return f.label;
+      }
+      return "";
+    }
+
+    // ── 저장 버튼 로딩 표시: 누르면 '저장 중...'으로 바뀌고, 끝나기 전에는 다시 누를 수 없습니다 ──
+    const SAVE_IDLE_HTML = "구글 시트에 저장하고 전 지점 반영 →";
+    function setSaveBusy(on, label) {
+      const btn = document.getElementById("af-save-btn");
+      if (!btn) return;
+      btn.disabled = !!on;
+      btn.setAttribute("aria-busy", on ? "true" : "false");
+      btn.innerHTML = on
+        ? '<span class="sg-spinner" aria-hidden="true"></span> ' + (label || "저장 중...")
+        : SAVE_IDLE_HTML;
+    }
+
     document.getElementById("admin-form").addEventListener("submit", async function(e) {
       e.preventDefault();
       const warn = document.getElementById("compliance-warn");
@@ -1567,7 +1749,9 @@
       const allTxt = [headline, reviewText, summary.join(" "), logNote].join(" ");
       const found = FORBIDDEN.filter(function (w) { return allTxt.indexOf(w) !== -1; });
       if (found.length) {
-        warn.textContent = "⚠️ 표시광고법·의료법 금칙어가 포함되어 있어 등록할 수 없습니다: " + found.join(", ");
+        const where = focusForbiddenWord(found[0]);
+        warn.textContent = "⚠️ 표시광고법·의료법 금칙어가 포함되어 있어 등록할 수 없습니다: " + found.join(", ") +
+          (where ? " — " + where + " 칸에서 빨갛게 표시한 단어를 확인해 주세요." : "");
         warn.classList.remove("hidden");
         return;
       }
@@ -1617,6 +1801,7 @@
       };
 
       try {
+        setSaveBusy(true);
         const res = await fetch(cfg.API_URL, { method: "POST", body: JSON.stringify(payload) });
         const json = await res.json();
         if (json.ok) {
@@ -1635,8 +1820,216 @@
         }
       } catch (err) {
         alert("전송 중 오류가 발생했습니다.");
+      } finally {
+        setSaveBusy(false);
       }
     });
+
+    // ─────────────────────────────────────────────────────────────
+    // 등록된 후기 관리 (수정 · 공개/숨김 · 삭제) — 구글 시트에서 all=1로 불러옵니다
+    //  · 수정: update_review / 공개·숨김: toggle_publish / 삭제: delete_review (Code.gs)
+    // ─────────────────────────────────────────────────────────────
+    let rvAll = [];
+    let rvOpen = {};                  // case_id → 편집 패널이 열려 있는지
+    const RV_BRANCH_LABEL = { dangsan: "당산점", yangcheon: "양천향교점", jeungsan: "증산점", gajwa: "가좌점" };
+    const RV_CAT_OPTIONS = ["다이어트", "바디 밸런스(체형 교정)", "통증·재활 케어"];
+    const RV_STATUS_OPTIONS = ["진행중", "완료"];
+    const RV_TYPE_OPTIONS = ["스타터 PT (1~2개월)", "6개월 이상 장기 PT"];
+
+    function rvEsc(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function rvStatusText(text, kind) {
+      const t = document.getElementById("rv-status");
+      if (!t) return;
+      if (!text) { t.textContent = ""; t.className = "hidden text-[11px] font-bold"; return; }
+      t.textContent = text;
+      t.className = "text-[11px] font-bold leading-relaxed " +
+        (kind === "warn" ? "text-amber-700" : kind === "ok" ? "text-emerald-700" : "text-sky-700");
+    }
+    function rvOptionsHtml(list, current) {
+      const cur = String(current || "");
+      return list.map(function (v) {
+        return '<option value="' + rvEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + rvEsc(v) + '</option>';
+      }).join("");
+    }
+    function rvTrainerOptionsHtml(branchCode, current) {
+      const cur = String(current || "");
+      return (cfg.FALLBACK_TRAINERS || []).filter(function (t) { return t.branch_code === branchCode; }).map(function (t) {
+        return '<option value="' + rvEsc(t.trainer_id) + '"' + (t.trainer_id === cur ? ' selected' : '') + '>' +
+          rvEsc(t.name_title) + (t.is_active === false ? ' (퇴사)' : '') + '</option>';
+      }).join("");
+    }
+    function rvFind(id) {
+      for (let i = 0; i < rvAll.length; i++) { if (rvAll[i].id === id) return rvAll[i]; }
+      return null;
+    }
+
+    async function loadReviewList() {
+      if (!cfg.API_URL) { rvStatusText("config.js에 API_URL이 없아 목록을 불러올 수 없습니다.", "warn"); return; }
+      const btn = document.getElementById("rv-reload");
+      if (btn) { btn.disabled = true; btn.textContent = "불러오는 중…"; }
+      rvStatusText("구글 시트에서 등록된 후기를 불러오는 중…", "info");
+      try {
+        const res = await fetch(cfg.API_URL + "?all=1&include_hidden=1&t=" + Date.now());
+        const json = await res.json();
+        if (!json.ok) { rvStatusText("목록을 불러오지 못했습니다: " + (json.error || ""), "warn"); return; }
+        rvAll = Array.isArray(json.reviews) ? json.reviews : [];
+        rvOpen = {};
+        renderReviewAdmin();
+        rvStatusText(rvAll.length + "건을 불러왔습니다(숙김 후기 포함). 목록은 최신순입니다.", "ok");
+      } catch (e) {
+        rvStatusText("서버에 연결하지 못했습니다. 잠시 뒤 ‘🔄 목록 불러오기’를 다시 눌러 주세요.", "warn");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔄 목록 불러오기"; }
+      }
+    }
+
+    function renderReviewAdmin() {
+      const box = document.getElementById("rv-list");
+      if (!box) return;
+      const sel = document.getElementById("rv-branch");
+      const bc = sel ? sel.value : "";
+      const list = rvAll.filter(function (r) { return !bc || r.branch_code === bc; });
+      if (!list.length) {
+        box.innerHTML = '<p class="text-[11px] font-bold text-slate-500">' +
+          (rvAll.length ? "선택한 지점에 등록된 후기가 없습니다." : "아직 불러온 후기가 없습니다. ‘🔄 목록 불러오기’를 눌러 주세요.") + '</p>';
+        return;
+      }
+      box.innerHTML = list.map(rvRowHtml).join("");
+    }
+
+    function rvRowHtml(r) {
+      const pub = r.is_published !== false;
+      const open = !!rvOpen[r.id];
+      const sum = (r.summary && r.summary.length) ? r.summary : [r.q1, r.q2, r.q3].filter(Boolean);
+      const sumHtml = sum.length
+        ? '<ul class="text-[11px] text-slate-600 leading-relaxed">' + sum.slice(0, 3).map(function (s) {
+            return '<li>· ' + rvEsc(s) + '</li>';
+          }).join("") + '</ul>'
+        : '';
+      return '<div class="rounded-xl border ' + (pub ? 'border-slate-200' : 'border-amber-300') + ' bg-white p-3 space-y-1.5">' +
+        '<div class="flex flex-wrap items-center gap-1.5">' +
+          '<span class="px-2 py-0.5 rounded-md bg-[#0F172A] text-white text-[10px] font-extrabold">' + rvEsc(RV_BRANCH_LABEL[r.branch_code] || r.branch_code) + '</span>' +
+          '<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-bold">' + rvEsc(r.trainer_name || '-') + '</span>' +
+          '<span class="px-2 py-0.5 rounded-md ' + (pub ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-amber-50 border border-amber-300 text-amber-800') + ' text-[10px] font-extrabold">' + (pub ? '공개 중' : '숨김') + '</span>' +
+          '<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-bold">' + rvEsc(r.category || '-') + '</span>' +
+          '<span class="text-[10px] text-slate-400">' + rvEsc(r.created_date || '') + '</span>' +
+          '<span class="text-[10px] text-slate-400">#' + rvEsc(r.id) + '</span>' +
+        '</div>' +
+        '<div class="text-[12.5px] font-extrabold text-slate-800 leading-snug">' + rvEsc(r.headline || '(제목 없음)') + '</div>' +
+        sumHtml +
+        '<div class="flex flex-wrap gap-1.5 pt-0.5">' +
+          '<button type="button" onclick="rvToggleEdit(\'' + rvEsc(r.id) + '\')" class="px-2.5 py-1 rounded-lg bg-[#0F172A] text-white text-[11px] font-extrabold">' + (open ? '✏️ 수정 닫기' : '✏️ 수정') + '</button>' +
+          '<button type="button" onclick="rvTogglePublish(\'' + rvEsc(r.id) + '\')" class="px-2.5 py-1 rounded-lg border ' + (pub ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-700') + ' text-[11px] font-extrabold">' + (pub ? '🙈 숨김' : '👁️ 공개') + '</button>' +
+          '<button type="button" onclick="rvDelete(\'' + rvEsc(r.id) + '\')" class="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-red-600 text-[11px] font-extrabold">🗑 삭제</button>' +
+        '</div>' +
+        (open ? rvEditHtml(r) : '') +
+      '</div>';
+    }
+
+    function rvEditHtml(r) {
+      return '<div id="rve-' + rvEsc(r.id) + '" class="mt-1 rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5 space-y-2">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">' +
+          '<label class="block font-bold text-slate-600">담당 트레이너<select data-field="trainer_id" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-semibold">' + rvTrainerOptionsHtml(r.branch_code, r.trainer_id) + '</select></label>' +
+          '<label class="block font-bold text-slate-600">목적 분류<select data-field="category" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_CAT_OPTIONS, r.category) + '</select></label>' +
+          '<label class="block font-bold text-slate-600">진행 상태<select data-field="status" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_STATUS_OPTIONS, r.status) + '</select></label>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">' +
+          '<label class="block font-bold text-slate-600">회원 구분<select data-field="member_type" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_TYPE_OPTIONS, r.member_type) + '</select></label>' +
+          '<label class="block font-bold text-slate-600">회원 표기<input data-field="member_label" type="text" value="' + rvEsc(r.member_label || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+          '<label class="block font-bold text-slate-600">주차/기간 라벨<input data-field="progress_label" type="text" value="' + rvEsc(r.progress_label || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+        '</div>' +
+        '<label class="block text-[11px] font-bold text-slate-600">제목<input data-field="headline" type="text" value="' + rvEsc(r.headline || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+        '<label class="block text-[11px] font-bold text-slate-600">핵심 요약 (한 줄에 하나, 최대 3줄)<textarea data-field="summary" rows="3" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white leading-relaxed">' + rvEsc(((r.summary && r.summary.length) ? r.summary : [r.q1, r.q2, r.q3]).filter(Boolean).join('\n')) + '</textarea></label>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">' +
+          '<label class="block font-bold text-slate-600">성과 수치 (쉼표 구분)<input data-field="metrics" type="text" value="' + rvEsc((r.metrics || []).join(', ')) + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+          '<label class="block font-bold text-slate-600">유튜브 영상 링크 (선택)<input data-field="youtube_url" type="text" inputmode="url" value="' + rvEsc(r.youtube_url || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+        '</div>' +
+        '<label class="block text-[11px] font-bold text-slate-600">후기 원문<textarea data-field="review_text" rows="4" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white leading-relaxed">' + rvEsc(r.review_text || '') + '</textarea></label>' +
+        '<label class="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700"><input data-field="is_published" type="checkbox" class="w-4 h-4 accent-[#0F172A]"' + (r.is_published !== false ? ' checked' : '') + ' /> 홈페이지에 공개</label>' +
+        '<div class="flex flex-wrap gap-1.5 pt-1">' +
+          '<button type="button" onclick="rvSave(\'' + rvEsc(r.id) + '\')" class="px-3 py-1.5 rounded-lg bg-[#03C75A] text-white text-[11px] font-extrabold">✅ 수정 저장</button>' +
+          '<button type="button" onclick="rvToggleEdit(\'' + rvEsc(r.id) + '\')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[11px] font-bold">취소</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function rvToggleEdit(id) {
+      rvOpen[id] = !rvOpen[id];
+      renderReviewAdmin();
+      if (rvOpen[id]) {
+        const el = document.getElementById("rve-" + id);
+        if (el) { try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }
+      }
+    }
+
+    async function rvPost(payload, okText) {
+      if (!cfg.API_URL) { rvStatusText("config.js에 API_URL이 없습니다.", "warn"); return false; }
+      rvStatusText("저장 중…", "info");
+      try {
+        const res = await fetch(cfg.API_URL, { method: "POST", body: JSON.stringify(payload) });
+        const json = await res.json();
+        if (!json.ok) { rvStatusText("실패: " + (json.error || ""), "warn"); return false; }
+        rvStatusText(okText || "반영했습니다. 홈페이지는 1~2분 안에 바뀝니다.", "ok");
+        await loadReviewList();
+        return true;
+      } catch (e) {
+        rvStatusText("서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "warn");
+        return false;
+      }
+    }
+
+    function rvSave(id) {
+      const wrap = document.getElementById("rve-" + id);
+      const r = rvFind(id);
+      if (!wrap || !r) return;
+      const el = function (name) { return wrap.querySelector('[data-field="' + name + '"]'); };
+      const val = function (name) { const e = el(name); return e ? String(e.value || "") : ""; };
+      const trSel = el("trainer_id");
+      const trainerName = (trSel && trSel.options[trSel.selectedIndex]) ? trSel.options[trSel.selectedIndex].text.replace(/\s*\(퇴사\)$/, "") : (r.trainer_name || "");
+      const summary = val("summary").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+      const metrics = val("metrics").split(",").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+      const chk = el("is_published");
+      rvPost({
+        action: "update_review",
+        data: {
+          case_id: id,
+          trainer_id: val("trainer_id"),
+          trainer_name: trainerName,
+          member_label: val("member_label"),
+          member_type: val("member_type"),
+          category: val("category"),
+          status: val("status"),
+          progress_label: val("progress_label"),
+          headline: val("headline"),
+          summary: summary,
+          metrics: metrics,
+          review_text: val("review_text"),
+          youtube_url: val("youtube_url"),
+          is_published: chk ? !!chk.checked : (r.is_published !== false)
+        }
+      }, "수정했습니다. 홈페이지에는 1~2분 안에 반영됩니다.");
+    }
+
+    function rvTogglePublish(id) {
+      const r = rvFind(id);
+      if (!r) return;
+      const next = r.is_published === false;
+      rvPost({ action: "toggle_publish", data: { case_id: id, is_published: next } },
+        next ? "홈페이지에 다시 공개했습니다." : "홈페이지에서 숨겼습니다(시트 데이터는 그대로).");
+    }
+
+    function rvDelete(id) {
+      const r = rvFind(id);
+      if (!r) return;
+      const label = (r.headline || "(제목 없음)");
+      if (!confirm("이 후기를 구글 시트에서 완전히 삭제할까요?\n\n· " + label + "\n\n삭제하면 되돌릴 수 없습니다. 잠시만 가리려면 ‘숨김’을 쓰세요.")) return;
+      if (!confirm("정말 삭제할까요? 마지막 확인입니다.")) return;
+      rvPost({ action: "delete_review", data: { case_id: id } }, "후기를 삭제했습니다.");
+    }
 
     refreshTrainers();
     renderSlots();

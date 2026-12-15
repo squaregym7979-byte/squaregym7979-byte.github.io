@@ -87,9 +87,9 @@
       const cur = m[curKey] || {};
       if (window.sgTrack) window.sgTrack("view_review_media", { branch_code: t.branch_code, trainer_id: t.trainer_id, media_type: curKey });
 
-      document.getElementById("im-sub").textContent = `${t.name_title} · ${r.progress_label || r.category}`;
-      document.getElementById("im-title").textContent = `${r.member_label} 인증 자료`;
-      const imgs = (cur.images && cur.images.length) ? cur.images : (cur.image ? [cur.image] : []);
+      document.getElementById("im-sub").textContent = `${t.name_title} · ${sgSpaceBranch(r.progress_label || r.category)}`;
+      document.getElementById("im-title").textContent = `${sgSpaceBranch(r.member_label)} 인증 자료`;
+      const imgs = ((cur.images && cur.images.length) ? cur.images : (cur.image ? [cur.image] : [])).map(sgImgUrl).filter(Boolean);
       document.getElementById("im-body").innerHTML = `
         <div class="flex flex-wrap gap-1.5 pb-3 border-b border-slate-100">
           ${tabs.map(tb => `<button type="button" onclick="openMediaModal('${r.id}','${tb.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tb.key === curKey ? 'bg-[#0F172A] text-white' : 'bg-[#F8FAFC] border border-slate-200 text-slate-600'}">${tb.label}</button>`).join("")}
@@ -121,6 +121,51 @@
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
+    // ── 시트·AI에서 섞여 들어오는 값 정리 (2026-12-15) ──
+    // 1) 드라이브 이미지 주소: 마크다운 링크·file/d·uc?id 등 어떤 형태여도 파일 ID만 뽑아 lh3 주소로 바꿉니다.
+    function sgDriveFileId(value) {
+      let s = String(value == null ? "" : value).trim();
+      if (!s) return "";
+      s = s.replace(/\[[^\]]*\]\([^)]*\)/g, " ").replace(/[<>"']/g, " ").trim();
+      const m = s.match(/(?:lh3\.googleusercontent\.com\/d\/|drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#\s]*?&)?id=)|docs\.google\.com\/(?:file\/d\/|uc\?(?:[^#\s]*?&)?id=))(\S+)/);
+      if (m && m[1]) {
+        const id = m[1].replace(/[^A-Za-z0-9_-].*$/, "");
+        if (id.length >= 10) return id;
+      }
+      const tokens = s.split(/[\s,;]+/).filter(t => /^[A-Za-z0-9_-]{20,}$/.test(t));
+      return tokens.length ? tokens[0] : "";
+    }
+    function sgImgUrl(value) {
+      const s = String(value == null ? "" : value).trim();
+      if (!s) return "";
+      const id = sgDriveFileId(s);
+      if (id) return "https://lh3.googleusercontent.com/d/" + id;
+      return /^https?:\/\//i.test(s) ? s : "";
+    }
+    // 2) 날짜: UTC ISO 문자열을 한국 시간(Asia/Seoul) 기준 YYYY.MM.DD 로 표시합니다.
+    function sgDateKst(value) {
+      const s = String(value == null ? "" : value).trim();
+      if (!s) return "";
+      const plain = s.match(/^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})$/);
+      if (plain) return plain[1] + "." + ("0" + plain[2]).slice(-2) + "." + ("0" + plain[3]).slice(-2);
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return s.slice(0, 10).replace(/-/g, ".");
+      try {
+        const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+        const get = k => { const p = parts.find(x => x.type === k); return p ? p.value : ""; };
+        const y = get("year"), mo = get("month"), da = get("day");
+        if (y && mo && da) return y + "." + mo + "." + da;
+      } catch (e) {}
+      return d.getFullYear() + "." + ("0" + (d.getMonth() + 1)).slice(-2) + "." + ("0" + d.getDate()).slice(-2);
+    }
+    // 3) 지점명 띄어쓰기: "스퀘어짐가좌점" → "스퀘어짐 가좌점"
+    function sgSpaceBranch(value) {
+      return String(value == null ? "" : value)
+        .replace(/스퀘어짐\s*(당산점|양천향교점|가좌점|증산점)/g, "스퀘어짐 $1")
+        .replace(/스퀘어짐(?=[가-힣])/g, "스퀘어짐 ");
+    }
+    // 화면에 넣는 후기 텍스트: 지점명 띄어쓰기 정리 후 escape
+    function textHtml(v) { return escapeHtml(sgSpaceBranch(v)); }
     const CARD_MEDIA_DEF = [
       { k: "inbody", l: "📊 인바디" },
       { k: "diet", l: "🍽️ 식단" },
@@ -131,8 +176,8 @@
       const allowed = { inbody: r.consent_inbody, diet: r.consent_diet, photo: r.consent_photo, log: r.consent_log }[key];
       if (!allowed) return [];
       const m = (r.media || {})[key] || {};
-      if (m.images && m.images.length) return m.images.filter(Boolean);
-      return m.image ? [m.image] : [];
+      const list = (m.images && m.images.length) ? m.images.filter(Boolean) : (m.image ? [m.image] : []);
+      return list.map(sgImgUrl).filter(Boolean);
     }
     function cardSummaryLines(r) {
       const raw = (r.summary && r.summary.length) ? r.summary : [r.q1, r.q2, r.q3];
@@ -166,22 +211,22 @@
           <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2.5 py-0.5 rounded-md bg-[#0F172A] text-white text-[11px] font-bold">${escapeHtml(r.category)}</span>
-                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold amber-pill">${escapeHtml(r.progress_label || r.status)}</span>
+                <span class="px-2.5 py-0.5 rounded-md bg-[#0F172A] text-white text-[11px] font-bold">${textHtml(r.category)}</span>
+                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold amber-pill">${textHtml(r.progress_label || r.status)}</span>
               </div>
-              <span class="text-[11px] text-slate-400">${escapeHtml(r.created_date)}</span>
+              <span class="text-[11px] text-slate-400">${escapeHtml(sgDateKst(r.created_date))}</span>
             </div>
-            <div class="text-xs text-slate-500 mb-1.5">${escapeHtml(r.member_label)}</div>
-            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 mb-2.5">${escapeHtml(r.headline)}</h3>
-            ${(r.metrics && r.metrics.length) ? `<div class="grid grid-cols-3 gap-1.5 mb-3">${r.metrics.map(mt => `<div class="rounded-lg bg-white border border-slate-200 px-1.5 py-1.5 text-center text-[10px] sm:text-[11px] font-bold text-slate-800">${escapeHtml(mt)}</div>`).join("")}</div>` : ""}
-            ${sum.length ? `<ul class="rc-sum">${sum.map(line => `<li><span>${escapeHtml(line)}</span></li>`).join("")}</ul>` : ""}
+            <div class="text-xs text-slate-500 mb-1.5">${textHtml(r.member_label)}</div>
+            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 mb-2.5">${textHtml(r.headline)}</h3>
+            ${(r.metrics && r.metrics.length) ? `<div class="grid grid-cols-3 gap-1.5 mb-3">${r.metrics.map(mt => `<div class="rounded-lg bg-white border border-slate-200 px-1.5 py-1.5 text-center text-[10px] sm:text-[11px] font-bold text-slate-800">${textHtml(mt)}</div>`).join("")}</div>` : ""}
+            ${sum.length ? `<ul class="rc-sum">${sum.map(line => `<li><span>${textHtml(line)}</span></li>`).join("")}</ul>` : ""}
             ${thumbs.length ? `<div class="rc-thumbs">${thumbs.join("")}</div>` : ""}
             ${hasReview ? `<button type="button" class="rc-toggle" aria-expanded="false" aria-controls="sg-rv-${r.id}" onclick="toggleReview('${r.id}', this)">전체 후기 보기 ▾</button>
-              <div class="rc-review" id="sg-rv-${r.id}">${escapeHtml(r.review_text)}</div>` : ""}
+              <div class="rc-review" id="sg-rv-${r.id}">${textHtml(r.review_text)}</div>` : ""}
           </div>
           <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mt-2.5">
-              <span class="text-[11px] text-slate-400">${escapeHtml(r.hashtags || "")}</span>
+              <span class="text-[11px] text-slate-400">${textHtml(r.hashtags || "")}</span>
               <div class="flex flex-wrap gap-1.5">${btns.join("")}</div>
             </div>
             ${r.discount_provided ? `<div class="mt-2 pt-2 border-t border-slate-200/70 text-[10px] text-slate-400">※ 소정의 할인 혜택을 제공받아 작성된 실제 회원 후기입니다.</div>` : ""}
