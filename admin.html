@@ -302,7 +302,7 @@
       <div class="space-y-2 bg-[#F8FAFC] p-4 rounded-2xl border border-slate-200">
         <div class="flex flex-wrap items-baseline justify-between gap-1">
           <div class="font-extrabold text-slate-800">후기 원문</div>
-          <span class="text-[10px] text-slate-500">회원이 직접 쓴 후기 전문(비식별). 홈페이지에서는 '전체 후기 보기'를 눌러야 보입니다.</span>
+          <span class="text-[10px] text-slate-500">회원이 직접 쓴 후기 전문(비식별). ‘최고·최대한·제일’ 같은 칭찬 표현은 그대로 두셔도 됩니다(완치·치료·100% 보장 같은 의료·보장 표현만 차단). 홈페이지에서는 '전체 후기 보기'를 눌러야 보입니다.</span>
         </div>
         <textarea id="af-review" rows="4" placeholder="카톡·메모에 적힌 후기 문장을 그대로 옮겨 주세요. 실명·연락처는 저장할 때 자동으로 가립니다." class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white leading-relaxed"></textarea>
       </div>
@@ -491,9 +491,48 @@
         lockMsg("이 브라우저에서는 잠금 해제를 지원하지 않습니다. HTTPS 주소(https://squaregym7979-byte.github.io/admin.html)로 접속해 주세요.");
       }
     })();
-    // 표시광고법·의료법상 실제로 위험한 의료·보장 표현만 막습니다.
-    //  · 2026-12-15: "가장 좋은 시작"처럼 회원 후기에 자연스럽게 쓰이는 일상 표현('가장')은 저장을 막지 않도록 제외했습니다.
-    const FORBIDDEN = ["최대", "최고", "100%", "무조건", "유일", "완치", "치료", "시술", "처방", "기적"];
+    // 표시광고법·의료법 금칙어 — 두 목록으로 나눠 검사합니다(Code.gs와 같은 기준).
+    //  · 센터가 쓰는 제목(headline)·핵심 요약(q1~q3)·코칭 메모(log_note): 표시광고법상 최상급·보장성 표현까지 검수
+    //  · 회원이 직접 쓴 후기 원문(review_text): '가장·최대·최대한·최고·제일·1등' 같은 일상적인 칭찬·부사는 허용,
+    //    완치·치료·100%·무조건·기적처럼 명백한 의료법 위반·보장성 표현만 차단
+    //  · '최대한'은 '최대' 뒤에 '한'이 오면 무해한 부사로 보고 통과시킵니다(오탐 방지).
+    //  · 2026-12-15: "가장 좋은 시작"처럼 회원 후기에 자연스럽게 쓰이는 일상 표현('가장')은 저장을 막지 않습니다.
+    const FORBIDDEN_META = [
+      { word: "최대", allowNext: "한" }, { word: "최고" }, { word: "1등" }, { word: "제일" },
+      { word: "100%" }, { word: "무조건" }, { word: "유일" },
+      { word: "완치" }, { word: "치료" }, { word: "시술" }, { word: "처방" }, { word: "기적" }
+    ];
+    const FORBIDDEN_REVIEW = [
+      { word: "완치" }, { word: "치료" }, { word: "시술" }, { word: "처방" },
+      { word: "100%" }, { word: "무조건" }, { word: "기적" }
+    ];
+    function sgForbiddenRules(mode) { return mode === "review" ? FORBIDDEN_REVIEW : FORBIDDEN_META; }
+    function sgRuleOf(word) {
+      const all = FORBIDDEN_META.concat(FORBIDDEN_REVIEW);
+      for (let i = 0; i < all.length; i++) { if (all[i].word === word) return all[i]; }
+      return { word: word };
+    }
+    // 글자 위치를 찾되, allowNext 글자가 뒤에 붙은 경우('최대한')는 없는 것으로 봅니다.
+    function sgWordIndex(text, word, allowNext) {
+      const s = String(text || "");
+      let from = 0;
+      while (true) {
+        const at = s.indexOf(word, from);
+        if (at === -1) return -1;
+        const next = s.charAt(at + word.length);
+        if (!(allowNext && next && allowNext.indexOf(next) !== -1)) return at;
+        from = at + word.length;
+      }
+    }
+    function sgFindForbidden(text, mode) {
+      const s = String(text || "");
+      const hits = [];
+      sgForbiddenRules(mode).forEach(function (rule) {
+        if (sgWordIndex(s, rule.word, rule.allowNext) === -1) return;
+        if (hits.indexOf(rule.word) === -1) hits.push(rule.word);
+      });
+      return hits;
+    }
     const SLOT_KEYS = ["inbody", "diet", "photo", "log"];
     // 칸별 사진 목록: { src: 가린(비식별) 이미지, orig: 원본 } — 한 칸에 여러 장 담을 수 있고, 필수 칸은 없습니다.
     const slotMedia = { inbody: [], diet: [], photo: [], log: [] };
@@ -566,7 +605,7 @@
     //  · 자동 탐지(MediaPipe FaceDetector)는 브라우저 안에서만 돌고 서버·API 키가 필요 없습니다.
     let ed = { slotKey: null, slotIndex: null, tool: "blur", brushArmed: false, history: [], drawing: false, img: null,
                base: null, blurBase: null, items: [], autoItems: [], strokes: [], live: null, sel: -1, token: 0,
-               zoom: 1, inbodyDefault: null };
+               zoom: 1, inbodyDefault: null, listRef: null };
 
     // 인바디 결과지는 작은 숫자가 많아 일반 사진(800px)보다 큰 해상도·높은 품질로 보관합니다.
     const INBODY_MAX_W = 1600;      // 결과지를 이 폭까지만 줄입니다(원본이 더 작으면 그대로)
@@ -1003,8 +1042,9 @@
       return "가림 상자 " + (i + 1);
     }
 
-    function openMask(k, index) {
-      const list = slotMedia[k] || [];
+    // listRef: 등록 화면(slotMedia) 이 아니고 후기 수정 패널의 새 사진 목록을 편집할 때 그 배열을 넘깁니다.
+    function openMask(k, index, listRef) {
+      const list = listRef || slotMedia[k] || [];
       const item = list[index];
       if (!item) return;
       if (item.isGif) {
@@ -1014,6 +1054,7 @@
       const dataUrl = item.orig || item.src;
       const token = ++ed.token;
       ed.slotKey = k; ed.slotIndex = index; ed.tool = "blur"; ed.brushArmed = false; ed.history = []; ed.drawing = false;
+      ed.listRef = listRef || null;
       ed.base = null; ed.blurBase = null; ed.img = null;
       ed.items = []; ed.autoItems = []; ed.strokes = []; ed.live = null; ed.sel = -1;
       ed.zoom = 1; ed.inbodyDefault = null;
@@ -1817,10 +1858,10 @@
       const m = document.getElementById("mask-modal");
       if (!m || m.classList.contains("hidden") || !ed.slotKey) return;
       if (!ed.items.some(function(it) { return it.mode !== "off"; })) return;
-      const list = slotMedia[ed.slotKey] || [];
+      const list = ed.listRef || slotMedia[ed.slotKey] || [];
       if (!list[ed.slotIndex]) return;
       list[ed.slotIndex].src = exportMaskedUrl();
-      renderSlots();
+      if (ed.listRef) renderReviewAdmin(); else renderSlots();
     }
 
     function autoMaskFaces() {
@@ -1832,14 +1873,19 @@
 
     // 확정하면 슬롯 썸네일에 바로 반영하고, 가려진 결과를 '크게 보기'로 보여 줍니다.
     function saveMaskedImage() {
-      const list = ed.slotKey ? (slotMedia[ed.slotKey] || []) : [];
+      const list = ed.listRef || (ed.slotKey ? (slotMedia[ed.slotKey] || []) : []);
       if (!list[ed.slotIndex]) { closeMaskModal(); return; }
       const slotKey = ed.slotKey, slotIndex = ed.slotIndex;
+      const fromEditPanel = !!ed.listRef;
       list[slotIndex].src = exportMaskedUrl();
-      closeMaskModal(); renderSlots();
+      closeMaskModal();
+      if (fromEditPanel) renderReviewAdmin(); else renderSlots();
       openPreview(list[slotIndex].src,
         SLOT_LABELS[slotKey] + " " + (slotIndex + 1) + "번째 사진 — 가린 이미지로 확정했습니다",
-        "홈페이지에는 이 가려진 이미지가 올라갑니다. 다시 손보려면 썸네일의 ‘편집’을 눌러 주세요.");
+        fromEditPanel
+          ? "수정 패널의 새 사진으로 담겼습니다. ‘✅ 수정 저장’을 눌러야 시트에 반영됩니다."
+          : "홈페이지에는 이 가려진 이미지가 올라갑니다. 다시 손보려면 썸네일의 ‘편집’을 눌러 주세요.");
+      ed.listRef = null;
     }
     function closeMaskModal() {
       const m = document.getElementById("mask-modal");
@@ -1957,11 +2003,12 @@
     ];
     function focusForbiddenWord(word) {
       if (!word) return "";
+      const rule = sgRuleOf(word);
       for (let i = 0; i < COMPLIANCE_FIELDS.length; i++) {
         const f = COMPLIANCE_FIELDS[i];
         const el = document.getElementById(f.id);
         if (!el) continue;
-        const at = String(el.value || "").indexOf(word);
+        const at = sgWordIndex(el.value, word, rule.allowNext || "");
         if (at === -1) continue;
         try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { el.scrollIntoView(); }
         try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
@@ -2002,8 +2049,10 @@
       const headline = document.getElementById("af-headline").value.trim() || summary[0] || "";
       const reviewText = document.getElementById("af-review").value.trim();
       const logNote = document.getElementById("af-log-note").value;
-      const allTxt = [headline, reviewText, summary.join(" "), logNote].join(" ");
-      const found = FORBIDDEN.filter(function (w) { return allTxt.indexOf(w) !== -1; });
+      // 센터가 쓰는 제목·요약·코칭 메모는 표시광고법 기준, 회원 후기 원문은 의료법 기준으로 나눠 봅니다.
+      const foundMeta = sgFindForbidden([headline, summary.join(" "), logNote].join(" "), "meta");
+      const foundReview = sgFindForbidden(reviewText, "review");
+      const found = foundMeta.concat(foundReview.filter(function (w) { return foundMeta.indexOf(w) === -1; }));
       if (found.length) {
         const where = focusForbiddenWord(found[0]);
         warn.textContent = "⚠️ 표시광고법·의료법 금칙어가 포함되어 있어 등록할 수 없습니다: " + found.join(", ") +
@@ -2087,6 +2136,8 @@
     // ─────────────────────────────────────────────────────────────
     let rvAll = [];
     let rvOpen = {};                  // case_id → 편집 패널이 열려 있는지
+    // 수정 패널의 사진 상태: case_id → { inbody|diet|photo|log: { keep: [등록된 사진 주소], add: [새로 올린 사진] } }
+    let rvPhoto = {};
     const RV_BRANCH_LABEL = { dangsan: "당산점", yangcheon: "양천향교점", jeungsan: "증산점", gajwa: "가좌점" };
     const RV_CAT_OPTIONS = ["다이어트", "바디 밸런스(체형 교정)", "통증·재활 케어"];
     const RV_STATUS_OPTIONS = ["진행중", "완료"];
@@ -2265,6 +2316,94 @@
       '</div>';
     }
 
+    // ── 수정 패널 사진 자료 (2026-12-15) ──
+    //  · 이미 등록된 사진(keep)은 썸네일별 ✕로 빼고, 새 사진(add)은 등록 화면과 같은 가림 편집기를 거칩니다.
+    //  · 저장을 누를 때만 시트에 반영됩니다(update_review 의 photos).
+    function rvPhotoInit(r) {
+      const st = {};
+      SLOT_KEYS.forEach(function (k) {
+        const m = (r.media || {})[k] || {};
+        const list = (m.images && m.images.length) ? m.images.filter(Boolean) : (m.image ? [m.image] : []);
+        st[k] = { keep: list.slice(), add: [] };
+      });
+      rvPhoto[r.id] = st;
+      return st;
+    }
+    function rvPhotoState(r) { return rvPhoto[r.id] || rvPhotoInit(r); }
+    function rvPhotoSlotHtml(r, k) {
+      const st = rvPhotoState(r)[k];
+      const total = st.keep.length + st.add.length;
+      const keepHtml = st.keep.map(function (url, i) {
+        return '<div class="shrink-0 text-center">' +
+          '<img src="' + rvEsc(url) + '" alt="' + rvEsc(SLOT_TEXT[k]) + ' 등록된 사진" class="w-14 h-14 object-cover rounded-lg border border-slate-300 cursor-zoom-in" onclick="rvPhotoPreview(this.src)" title="눌러서 크게 보기" />' +
+          '<div class="text-[9px] text-slate-400 font-bold mt-0.5">등록됨</div>' +
+          '<button type="button" onclick="rvPhotoRemove(\'' + rvEsc(r.id) + '\',\'' + k + '\',' + i + ',\'keep\')" class="mt-0.5 px-1.5 py-0.5 rounded border border-red-200 bg-white text-red-600 text-[10px] font-bold" title="이 사진을 빼서 저장하면 시트에서 빠집니다">✕ 삭제</button>' +
+        '</div>';
+      }).join("");
+      const addHtml = st.add.map(function (item, i) {
+        return '<div class="shrink-0 text-center">' +
+          '<img src="' + rvEsc(item.src) + '" alt="' + rvEsc(SLOT_TEXT[k]) + ' 새 사진" class="w-14 h-14 object-cover rounded-lg border border-emerald-300 cursor-zoom-in" onclick="rvPhotoPreview(this.src)" title="눌러서 크게 보기" />' +
+          '<div class="text-[9px] text-emerald-600 font-bold mt-0.5">새 사진</div>' +
+          '<div class="flex items-center justify-center gap-0.5 mt-0.5">' +
+            (item.isGif
+              ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold" title="움짤(GIF)은 원본 그대로">🎞️</span>'
+              : '<button type="button" onclick="rvPhotoEdit(\'' + rvEsc(r.id) + '\',\'' + k + '\',' + i + ')" class="px-1 py-0.5 rounded bg-[#0F172A] text-white text-[9px] font-bold" title="가림 편집기 열기">편집</button>') +
+            '<button type="button" onclick="rvPhotoRemove(\'' + rvEsc(r.id) + '\',\'' + k + '\',' + i + ',\'add\')" class="px-1 py-0.5 rounded border border-red-200 bg-white text-red-600 text-[9px] font-bold">✕</button>' +
+          '</div>' +
+        '</div>';
+      }).join("");
+      return '<div class="rounded-lg border border-slate-200 bg-white p-1.5">' +
+        '<div class="flex items-center justify-between gap-1">' +
+          '<span class="text-[10.5px] font-extrabold text-slate-700">' + SLOT_LABELS[k] + '</span>' +
+          '<span class="text-[9px] font-bold ' + (total ? 'text-emerald-600' : 'text-slate-400') + '">' + (total ? total + '장' : '없음') + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-1 flex-wrap mt-1">' +
+          '<label class="cursor-pointer px-1.5 py-1 rounded border border-slate-300 bg-[#F8FAFC] text-[10px] font-bold">📤 추가<input type="file" accept="image/*" multiple class="hidden" onchange="rvPhotoUpload(event,\'' + rvEsc(r.id) + '\',\'' + k + '\')" /></label>' +
+          keepHtml + addHtml +
+        '</div>' +
+        (total
+          ? '<label class="flex items-center gap-1 text-[9.5px] font-bold text-slate-500 mt-1"><input type="checkbox" data-consent="' + k + '" class="w-3 h-3 accent-[#0F172A]"' + (r["consent_" + k] !== false ? ' checked' : '') + ' /> 홍보 활용 동의(끄면 홈페이지에 안 보입니다)</label>'
+          : '') +
+      '</div>';
+    }
+    function rvPhotoPreview(src) { openPreview(src, "사진 크게 보기", "수정 패널에서 고른 사진입니다."); }
+    function rvPhotoRemove(id, k, i, kind) {
+      const st = rvPhoto[id];
+      if (!st || !st[k]) return;
+      (kind === "keep" ? st[k].keep : st[k].add).splice(i, 1);
+      renderReviewAdmin();
+    }
+    // 새로 올린 사진만 가림 편집기로 다시 손볼 수 있습니다(등록된 사진은 원본 주소라 캔버스 재편집이 막힙니다).
+    function rvPhotoEdit(id, k, i) {
+      const st = rvPhoto[id];
+      if (!st || !st[k] || !st[k].add[i]) return;
+      openMask(k, i, st[k].add);
+    }
+    async function rvPhotoUpload(evt, id, k) {
+      const st = rvPhoto[id];
+      if (!st || !st[k]) return;
+      const files = Array.prototype.slice.call((evt.target && evt.target.files) || []);
+      if (evt.target) evt.target.value = "";
+      if (!files.length) return;
+      for (let i = 0; i < files.length; i++) {
+        const dataUrl = await readFileAsDataUrl(files[i]);
+        if (isGifFile(files[i]) || isGifDataUrl(dataUrl)) {
+          st[k].add.push({ src: dataUrl, orig: dataUrl, isGif: true });
+          renderReviewAdmin();
+          continue;
+        }
+        const masked = await autoMaskForSlot(dataUrl, k);
+        st[k].add.push({ src: masked.dataUrl, orig: dataUrl });
+        renderReviewAdmin();
+        if (files.length === 1) openMask(k, st[k].add.length - 1, st[k].add);
+      }
+    }
+    function rvClearYoutube(id) {
+      const wrap = document.getElementById("rve-" + id);
+      const input = wrap ? wrap.querySelector('[data-field="youtube_url"]') : null;
+      if (input) { input.value = ""; input.focus(); }
+    }
+
     function rvEditHtml(r) {
       return '<div id="rve-' + rvEsc(r.id) + '" class="mt-1 rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5 space-y-2">' +
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">' +
@@ -2281,8 +2420,13 @@
         '<label class="block text-[11px] font-bold text-slate-600">핵심 요약 (한 줄에 하나, 최대 3줄)<textarea data-field="summary" rows="3" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white leading-relaxed">' + rvEsc(((r.summary && r.summary.length) ? r.summary : [r.q1, r.q2, r.q3]).filter(Boolean).join('\n')) + '</textarea></label>' +
         '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">' +
           '<label class="block font-bold text-slate-600">성과 수치 (쉼표 구분)<input data-field="metrics" type="text" value="' + rvEsc((r.metrics || []).join(', ')) + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
-          '<label class="block font-bold text-slate-600">유튜브 영상 링크 (선택)<input data-field="youtube_url" type="text" inputmode="url" value="' + rvEsc(r.youtube_url || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+          '<label class="block font-bold text-slate-600">유튜브 영상 링크 (선택)<span class="flex items-center gap-1 mt-0.5"><input data-field="youtube_url" type="text" inputmode="url" value="' + rvEsc(r.youtube_url || '') + '" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /><button type="button" onclick="rvClearYoutube(\'' + rvEsc(r.id) + '\')" class="shrink-0 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-[10px] font-bold" title="유튜브 링크를 지웁니다(저장하면 카드에서 사라집니다)">지우기</button></span></label>' +
         '</div>' +
+        '<div class="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2 space-y-1.5">' +
+          '<div class="text-[11px] font-extrabold text-slate-700">사진 자료 — 추가·삭제</div>' +
+          '<p class="text-[10px] text-slate-500 leading-relaxed">등록된 사진은 ‘✕ 삭제’로 빼고, 새 사진은 ‘📤 추가’로 올리면 자동 얼굴 블러·가림 편집기가 그대로 열립니다(인바디는 이름칸 가림). 바꾼 내용은 ‘✅ 수정 저장’을 눌러야 시트에 반영됩니다.</p>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' + SLOT_KEYS.map(function (k) { return rvPhotoSlotHtml(r, k); }).join("") + '</div>' +
+        '</div>' + +
         '<label class="block text-[11px] font-bold text-slate-600">후기 원문<textarea data-field="review_text" rows="4" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white leading-relaxed">' + rvEsc(r.review_text || '') + '</textarea></label>' +
         '<label class="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700"><input data-field="is_published" type="checkbox" class="w-4 h-4 accent-[#0F172A]"' + (r.is_published !== false ? ' checked' : '') + ' /> 홈페이지에 공개</label>' +
         '<div class="flex flex-wrap gap-1.5 pt-1">' +
@@ -2328,6 +2472,18 @@
       const summary = val("summary").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
       const metrics = val("metrics").split(",").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
       const chk = el("is_published");
+      // 사진 자료: 지금 패널에 남아 있는 등록 사진(keep) + 새로 올린 사진(add)을 그대로 서버에 넘깁니다.
+      const st = rvPhotoState(r);
+      const photos = {};
+      const consents = {};
+      SLOT_KEYS.forEach(function (k) {
+        photos[k] = {
+          keep: st[k].keep.slice(),
+          add: st[k].add.map(function (item) { return item.src; })
+        };
+        const cb = wrap.querySelector('[data-consent="' + k + '"]');
+        consents["consent_" + k] = cb ? !!cb.checked : (r["consent_" + k] !== false);
+      });
       rvPost({
         action: "update_review",
         data: {
@@ -2344,9 +2500,17 @@
           metrics: metrics,
           review_text: val("review_text"),
           youtube_url: val("youtube_url"),
+          photos: photos,
+          consent_inbody: consents.consent_inbody,
+          consent_diet: consents.consent_diet,
+          consent_photo: consents.consent_photo,
+          consent_log: consents.consent_log,
           is_published: chk ? !!chk.checked : (r.is_published !== false)
         }
-      }, "수정했습니다. 홈페이지에는 1~2분 안에 반영됩니다.");
+      }, "수정했습니다. 홈페이지에는 1~2분 안에 반영됩니다.").then(function (ok) {
+        // 저장된 뒤에는 서버 기준 최신 상태로 사진 목록을 다시 받아 둡니다.
+        if (ok) { delete rvPhoto[id]; renderReviewAdmin(); }
+      });
     }
 
     function rvTogglePublish(id) {
