@@ -239,12 +239,12 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label class="block font-bold text-slate-700 mb-1">회원 구분</label>
           <select id="af-type" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
-            <option value="스타터 PT (1~2개월)">① 스타터 PT (1~2개월)</option>
-            <option value="6개월 이상 장기 PT">② 6개월 이상 장기 PT</option>
+            <option value="스타터 PT (1~2개월)">스타터</option>
+            <option value="6개월 이상 장기 PT">6개월 이상 장기</option>
           </select>
         </div>
         <div>
@@ -253,26 +253,21 @@
             <option value="다이어트">다이어트</option>
             <option value="바디 밸런스(체형 교정)">바디 밸런스(체형 교정)</option>
             <option value="통증·재활 케어">통증·재활 케어</option>
-          </select>
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">진행 상태</label>
-          <select id="af-status" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
-            <option value="진행중">수업 진행중 (중간 후기)</option>
-            <option value="완료">프로그램 완료</option>
+            <option value="근력 증가·벌크업">근력 증가·벌크업</option>
+            <option value="바디프로필">바디프로필</option>
+            <option value="기초 체력·건강 관리">기초 체력·건강 관리</option>
           </select>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">주차/기간 라벨</label>
-          <input id="af-progress" type="text" placeholder="예: 스타터 PT · 8주차 진행중" value="스타터 PT · 8주차 진행중" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">핵심 수치 3개 (쉼표 구분)</label>
-          <input id="af-metrics" type="text" placeholder="예: 체지방 -4.2kg, 골격근 +0.9kg, 주 2회" value="체지방 -4.2kg, 골격근 +0.9kg, 주 2회 수업" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
-        </div>
+      <!-- 2026-12-16 정영록(@jungyeonglog3) 님 요청: 화면에서 ‘진행 상태’·‘주차/기간 라벨’ 입력 칸을 뺐습니다.
+           Code.gs·시트 구조는 그대로라, 저장할 때 기본값(진행 상태 `진행중`·기간 라벨 빈 값)을 그대로 보냅니다. -->
+      <input id="af-status" type="hidden" value="진행중" />
+      <input id="af-progress" type="hidden" value="" />
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">핵심 수치 3개 (쉼표 구분)</label>
+        <input id="af-metrics" type="text" placeholder="예: 체지방 -4.2kg, 골격근 +0.9kg, 주 2회" value="체지방 -4.2kg, 골격근 +0.9kg, 주 2회 수업" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
       </div>
 
       <div>
@@ -999,6 +994,30 @@
       return best ? best.id : "";
     }
 
+    // 2026-12-16 정영록(@jungyeonglog3) 님 요청 — 목적 6종·회원 구분 2종 정규화
+    //  · Code.gs 프롬프트는 그대로라(미수정) AI가 예전 3종 이름이나 자유 표현을 돌려줄 수 있습니다.
+    //    아래 표로 매핑해 새 6종/2종 select에 항상 앉도록 합니다(매핑 불가·민 값은 그대로 두지 않음).
+    const CAT_MAP = [
+      [/통증|재활|케어/, "통증·재활 케어"],
+      [/근력|벌크|근육/, "근력 증가·벌크업"],
+      [/프로필/, "바디프로필"],
+      [/체형|밸런스|교정|자세/, "바디 밸런스(체형 교정)"],
+      [/기초|체력|건강/, "기초 체력·건강 관리"],
+      [/다이어트|감량|식단/, "다이어트"]
+    ];
+    function sgNormCategory(v) {
+      const s = String(v == null ? "" : v).replace(/\s+/g, "");
+      if (!s) return "";
+      for (let i = 0; i < CAT_MAP.length; i++) { if (CAT_MAP[i][0].test(s)) return CAT_MAP[i][1]; }
+      return "";
+    }
+    function sgNormMemberType(v) {
+      const s = String(v == null ? "" : v).replace(/\s+/g, "");
+      if (!s) return "";
+      if (/6개월|장기/.test(s)) return "6개월 이상 장기 PT";
+      return "스타터 PT (1~2개월)";
+    }
+
     // 후기 글·동의서 인식 결과 → 입력칸·동의 확인 자동 기입 (채운 항목 수 반환)
     function applyParsedReview(p, opts) {
       p = p || {}; opts = opts || {};
@@ -1011,6 +1030,7 @@
       function setSel(id, v) {
         const el = document.getElementById(id);
         if (!el || !v) return;
+        if (!el.options) { el.value = v; n++; return; }   // 화면에서 뺴 숨긴 입력(진행 상태)도 그대로 받습니다
         const hit = Array.prototype.some.call(el.options, function (o) { return o.value === v; });
         if (!hit) return;
         el.value = v; n++;
@@ -1030,8 +1050,8 @@
         const tr = document.getElementById("af-trainer");
         if (tr) { tr.value = tid; n++; }
       }
-      setSel("af-type", p.member_type);
-      setSel("af-cat", p.category);
+      setSel("af-type", sgNormMemberType(p.member_type));
+      setSel("af-cat", sgNormCategory(p.category));
       setSel("af-status", p.status);
       setVal("af-headline", p.headline);
       if (Array.isArray(p.summary)) {
@@ -2183,9 +2203,12 @@
     // 수정 패널의 사진 상태: case_id → { inbody|diet|photo|log: { keep: [등록된 사진 주소], add: [새로 올린 사진] } }
     let rvPhoto = {};
     const RV_BRANCH_LABEL = { dangsan: "당산점", yangcheon: "양천향교점", jeungsan: "증산점", gajwa: "가좌점" };
-    const RV_CAT_OPTIONS = ["다이어트", "바디 밸런스(체형 교정)", "통증·재활 케어"];
+    const RV_CAT_OPTIONS = ["다이어트", "바디 밸런스(체형 교정)", "통증·재활 케어", "근력 증가·벌크업", "바디프로필", "기초 체력·건강 관리"];
+    // 2026-12-16 정영록(@jungyeonglog3) 님 요청: 진행 상태·주차/기간 라벨은 화면에 내보내지 않습니다.
+    //   시트에 있는 기존 값은 수정 창에서 숨긴 입력(data-field)으로 그대로 보존해 전송합니다.
     const RV_STATUS_OPTIONS = ["진행중", "완료"];
     const RV_TYPE_OPTIONS = ["스타터 PT (1~2개월)", "6개월 이상 장기 PT"];
+    const RV_TYPE_LABELS = { "스타터 PT (1~2개월)": "스타터", "스타터": "스타터", "6개월 이상 장기 PT": "6개월 이상 장기", "6개월 이상 장기": "6개월 이상 장기" };
 
     function rvEsc(v) {
       return String(v == null ? "" : v)
@@ -2200,10 +2223,11 @@
       t.className = "text-[11px] font-bold leading-relaxed " +
         (kind === "warn" ? "text-amber-700" : kind === "ok" ? "text-emerald-700" : "text-sky-700");
     }
-    function rvOptionsHtml(list, current) {
+    function rvOptionsHtml(list, current, labels) {
       const cur = String(current || "");
       return list.map(function (v) {
-        return '<option value="' + rvEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + rvEsc(v) + '</option>';
+        const lab = (labels && labels[v]) ? labels[v] : v;
+        return '<option value="' + rvEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + rvEsc(lab) + '</option>';
       }).join("");
     }
     function rvTrainerOptionsHtml(branchCode, current) {
@@ -2464,13 +2488,13 @@
       return '<div id="rve-' + rvEsc(r.id) + '" class="mt-1 rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5 space-y-2">' +
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">' +
           '<label class="block font-bold text-slate-600">담당 트레이너<select data-field="trainer_id" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-semibold">' + rvTrainerOptionsHtml(r.branch_code, r.trainer_id) + '</select></label>' +
-          '<label class="block font-bold text-slate-600">목적 분류<select data-field="category" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_CAT_OPTIONS, r.category) + '</select></label>' +
-          '<label class="block font-bold text-slate-600">진행 상태<select data-field="status" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_STATUS_OPTIONS, r.status) + '</select></label>' +
+          '<label class="block font-bold text-slate-600">목적 분류<select data-field="category" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_CAT_OPTIONS, sgNormCategory(r.category) || r.category) + '</select></label>' +
+          '<label class="block font-bold text-slate-600">회원 구분<select data-field="member_type" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_TYPE_OPTIONS, sgNormMemberType(r.member_type) || r.member_type, RV_TYPE_LABELS) + '</select></label>' +
         '</div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">' +
-          '<label class="block font-bold text-slate-600">회원 구분<select data-field="member_type" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">' + rvOptionsHtml(RV_TYPE_OPTIONS, r.member_type) + '</select></label>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">' +
           '<label class="block font-bold text-slate-600">회원 표기<input data-field="member_label" type="text" value="' + rvEsc(r.member_label || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
-          '<label class="block font-bold text-slate-600">주차/기간 라벨<input data-field="progress_label" type="text" value="' + rvEsc(r.progress_label || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
+          '<input type="hidden" data-field="status" value="' + rvEsc(r.status || '진행중') + '" />' +
+          '<input type="hidden" data-field="progress_label" value="' + rvEsc(r.progress_label || '') + '" />' +
         '</div>' +
         '<label class="block text-[11px] font-bold text-slate-600">제목<input data-field="headline" type="text" value="' + rvEsc(r.headline || '') + '" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white" /></label>' +
         '<label class="block text-[11px] font-bold text-slate-600">핵심 요약 (한 줄에 하나, 최대 3줄)<textarea data-field="summary" rows="3" class="mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white leading-relaxed">' + rvEsc(((r.summary && r.summary.length) ? r.summary : [r.q1, r.q2, r.q3]).filter(Boolean).join('\n')) + '</textarea></label>' +
