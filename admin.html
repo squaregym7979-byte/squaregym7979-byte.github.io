@@ -923,12 +923,14 @@
     // ── 트레이너 이름 별칭 (2026-12-15) — config.js FALLBACK_TRAINERS 25명 전원 ──
     //  · 영문 이름은 대소문자 구분 없이, 한글 발음은 여러 표기를 함께 둡니다(예: JUN ↔ 준·쥰).
     //  · 카톡·후기 글에 "JUN"·"준 트레이너"·"주T"처럼 적혀도 같은 트레이너로 찾습니다.
+    //  · 가좌 양민석 트레이너(2026-12-22): 예전 예명 J쌤 — J·Jay·제이를 추가하되, 한 글자 J는 단독으로
+    //    매칭하지 않고 J쌤·J 트레이너·J 선생님처럼 호칭이 함께 있을 때만 매칭합니다(PJ·JUN·JOO 오매칭 방지).
     const TRAINER_ALIASES = {
       RIO: ["리오"], ALLEN: ["앨런", "알렌"], DEAN: ["딘"], MARK: ["마크"], HO: ["호"],
       JIN: ["진"], KAI: ["케이"], SUNNY: ["써니", "서니"], SHINT: ["신트"], JINA: ["지나"],
       YOHAN: ["요한"], UNG: ["웅"], YOON: ["윤"], JENA: ["제나"], KKANG: ["깡"],
       LOGAN: ["로건"], RUMA: ["루마"], JUN: ["준", "쥰"], WOODY: ["우디"], LOUIS: ["루이", "루이스"],
-      PAUL: ["폴"], ERIC: ["에릭"], SOL: ["솔"], JOO: ["주", "쥬"], "양민석": ["양민석"]
+      PAUL: ["폴"], ERIC: ["에릭"], SOL: ["솔"], JOO: ["주", "쥬"], "양민석": ["양민석", "제이", "Jay", "J"]
     };
     function trainerNameOf(t) {
       return String((t && t.name_title) || "").replace(/트레이너|\s/g, "");
@@ -954,6 +956,16 @@
       if (!s || !w) return false;
       return new RegExp("(^|[^A-Za-z])" + w + "($|[^A-Za-z])", "i").test(s);
     }
+    // 한 글자 영문 별칭(가좌 양민석의 예전 예명 J)은 단독 J·PJ·JUN 같은 문자열과 헷갈리므로
+    //   "J쌤"·"J 쌤"·"J 트레이너"·"J 선생님"·"트레이너 J"처럼 호칭이 붙은 경우만 인정합니다.
+    function hasLatinSuffixAlias(text, letter) {
+      const s = String(text || "");
+      const a = String(letter || "");
+      if (!s || a.length !== 1) return false;
+      const esc = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp("(^|[^A-Za-z])" + esc + "\\s*(?:쌤|샘|트레이너|선생님|코치)", "i").test(s) ||
+             new RegExp("(?:트레이너|코치|선생님)\\s*" + esc + "(?![A-Za-z])", "i").test(s);
+    }
     // 한 글자 한글 별칭(준·호·진·주 등)은 본문 어휘와 헷갈리므로 "준 트레이너"·"주T"·"호쌤"처럼 호칭이 붙은 경우만 인정합니다.
     function hasKoreanAlias(text, alias) {
       const s = String(text || "");
@@ -977,6 +989,12 @@
       list.forEach(function (t) {
         let score = 0;
         trainerAliasesOf(t).forEach(function (al) {
+          if (/^[A-Za-z]$/.test(al)) {
+            // 한 글자 영문 별칭은 호칭 동반 시에만(단독 J·PJ·JUN 미매칭)
+            if (hasLatinSuffixAlias(staff, al)) score = Math.max(score, 95);
+            else if (hasLatinSuffixAlias(body, al)) score = Math.max(score, 45);
+            return;
+          }
           if (/^[A-Za-z]+$/.test(al)) {
             if (hasLatinToken(staff, al)) score = Math.max(score, 110);
             else if (hasLatinToken(body, al)) score = Math.max(score, 60);
