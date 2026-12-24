@@ -53,6 +53,12 @@
     .sg-branch-link:active { transform: translateY(1px); }
     .sg-branch-link .sg-branch-sub { font-size: 10px; font-weight: 700; color: #64748B; white-space: nowrap; }
     @media (max-width: 640px) { .sg-branch-links { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    /* 등록 완료 안내: 폼을 초기화해도 화면 상단에 남아 보이도록 고정합니다 */
+    #save-success { position: sticky; top: 8px; z-index: 45; }
+    /* 모바일 잠금 화면: 숫자 키패드가 올라와도 비밀번호 입력 칸과 ‘잠금 해제’ 버튼이 한 화면에 보이도록 위쪽 정렬 (PC는 기존 중앙 정렬 유지) */
+    @media (max-width: 640px) {
+      #admin-lock { align-items: flex-start; padding-top: 32px; padding-bottom: 24px; overflow-y: auto; }
+    }
   </style>
   <script src="./config.js"></script>
 </head>
@@ -66,7 +72,7 @@
         <p class="text-[11px] text-slate-500 leading-relaxed">등록·관리 화면은 비밀번호 확인 후에 열립니다.</p>
       </div>
       <form id="lock-form" class="space-y-2.5">
-        <input id="lock-pw" type="password" inputmode="numeric" autocomplete="current-password" placeholder="비밀번호" class="w-full border border-slate-300 rounded-xl px-3 py-3 text-center text-lg font-extrabold tracking-[0.35em]" />
+        <input id="lock-pw" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="current-password" placeholder="비밀번호" class="w-full border border-slate-300 rounded-xl px-3 py-3 text-center text-lg font-extrabold tracking-[0.35em]" />
         <p id="lock-error" class="hidden text-[11px] font-bold text-red-600 text-center"></p>
         <button type="submit" class="w-full py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold text-sm">잠금 해제</button>
       </form>
@@ -163,6 +169,17 @@
       <div id="api-badge" class="text-[11px] font-bold px-3 py-1 rounded-full"></div>
     </div>
 
+    <!-- 등록 완료 안내 — 2026-12-25 정영록 님 요청: 폼 전체 초기화 뒤에도 지워지지 않고 화면 상단에 남아 보입니다(✕를 누를 때만 닫힘) -->
+    <div id="save-success" class="hidden rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-4 py-3 shadow-lg" role="status" aria-live="polite">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-[13px] font-extrabold text-emerald-800 leading-relaxed">✅ 등록 완료되었습니다</p>
+          <p id="save-success-detail" class="text-[11px] font-bold text-emerald-700 leading-relaxed"></p>
+        </div>
+        <button type="button" onclick="hideSaveSuccess()" aria-label="완료 안내 닫기" class="shrink-0 w-7 h-7 rounded-lg border border-emerald-300 bg-white text-emerald-700 text-xs font-extrabold">✕</button>
+      </div>
+    </div>
+
     <!-- 4개 지점 공식 홈페이지 바로가기 (2026-12-25, 정영록 님 요청) -->
     <nav class="sg-branch-links" aria-label="4개 지점 공식 홈페이지 바로가기">
       <a href="https://squaregym7979-byte.github.io/dangsan/" target="_blank" rel="noopener noreferrer" class="sg-branch-link">
@@ -228,7 +245,7 @@
         </div>
         <label class="cursor-pointer shrink-0 px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-extrabold text-center">
           📤 사진·후기 캡처 업로드
-          <input type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
+          <input id="af-batch-file" type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
         </label>
       </div>
       <p id="batch-status" class="hidden text-[11px] font-bold"></p>
@@ -2141,8 +2158,95 @@
         : SAVE_IDLE_HTML;
     }
 
+    // ── 등록 완료 안내 (2026-12-25 정영록 님 요청) ──
+    //  · 후기 등록 성공(json.ok) 시 폼을 모두 초기화한 뒤에도 이 안내는 지워지지 않고 화면 상단(sticky)에 남습니다.
+    //  · 다음 등록을 시작하거나 ✕를 누를 때만 닫힙니다. resetRegistrationForm()은 이 영역을 건드리지 않습니다.
+    function showSaveSuccess(caseId) {
+      const box = document.getElementById("save-success");
+      const detail = document.getElementById("save-success-detail");
+      if (!box) return;
+      if (detail) {
+        detail.textContent = "구글 시트에 저장되어 4개 지점 홈페이지에 반영되었습니다" +
+          (caseId ? " (후기 ID: " + caseId + ")" : "") +
+          ". 아래 입력 칸은 다음 후기를 바로 등록할 수 있게 모두 초기화했습니다.";
+      }
+      box.classList.remove("hidden");
+    }
+    function hideSaveSuccess() {
+      const box = document.getElementById("save-success");
+      if (box) box.classList.add("hidden");
+    }
+
+    // ── 등록 성공 시에만 입력 폼 전체를 최초 화면 상태로 되돌립니다 (실패·오류·네트워크 오류 때는 호출하지 않아 입력 내용을 지우지 않습니다) ──
+    //  · 글 입력 칸 · 숨은 시트 호환 값 · 셀렉트(지점→트레이너 연동 포함) · 체크박스 · 유튜브 상태/미리보기
+    //  · 후기 캡처 대기 목록 · 일괄 업로드 상태/목록 · 사진 슬롯(thumb·확인 체크·파일 입력) · 가림 편집기·미리보기 상태
+    const AF_DEFAULTS = {
+      member: "30대 직장인 회원님",
+      metrics: "체지방 -4.2kg, 골격근 +0.9kg, 주 2회 수업",
+      status: "진행중",
+      progress: ""
+    };
+    function resetRegistrationForm() {
+      // 1) 글 입력 칸 (초기 HTML 기본값과 같은 값으로)
+      const setVal = function (id, v) { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal("af-headline", "");
+      setVal("af-summary", "");
+      setVal("af-review", "");
+      setVal("af-review-text-in", "");
+      setVal("af-log-note", "");
+      setVal("af-member", AF_DEFAULTS.member);
+      setVal("af-metrics", AF_DEFAULTS.metrics);
+      setVal("af-status", AF_DEFAULTS.status);
+      setVal("af-progress", AF_DEFAULTS.progress);
+      clearYoutubeField();   // af-youtube 값 + af-youtube-status 문구 + af-youtube-preview 미리보기까지 함께 비움
+      // 2) 선택 칸 — 처음 화면의 첫 번째 옵션(기본값)으로, 지점을 바꾼 뒤 트레이너 목록도 다시 맞춥니다
+      const branchSel = document.getElementById("af-branch");
+      if (branchSel) { branchSel.selectedIndex = 0; refreshTrainers(); }
+      const trSel = document.getElementById("af-trainer");
+      if (trSel) trSel.selectedIndex = 0;
+      const typeSel = document.getElementById("af-type");
+      if (typeSel) typeSel.selectedIndex = 0;
+      const catSel = document.getElementById("af-cat");
+      if (catSel) catSel.selectedIndex = 0;
+      // 3) 체크박스 (할인 혜택 · 동의서 수령·확인)
+      const discount = document.getElementById("af-discount");
+      if (discount) discount.checked = false;
+      const consent = document.getElementById("af-consent-doc");
+      if (consent) consent.checked = false;
+      // 4) 경고·안내 문구와 금칙어 표시
+      const cw = document.getElementById("consent-warn");
+      if (cw) { cw.textContent = ""; cw.classList.add("hidden"); }
+      const warn = document.getElementById("compliance-warn");
+      if (warn) { warn.textContent = ""; warn.classList.add("hidden"); }
+      COMPLIANCE_FIELDS.forEach(function (f) {
+        const el = document.getElementById(f.id);
+        if (el) el.classList.remove("sg-hit");
+      });
+      // 5) 후기 캡처 대기 목록 · 일괄 업로드 상태/목록
+      captureList.length = 0;
+      renderCaptures();       // capture-count 0 · capture-thumbs 비움 · capture-box 숨김
+      setBatchStatus("", "");  // batch-status 문구 비우고 숨김
+      renderBatchLines([]);    // batch-list 비우고 숨김
+      // 6) 사진 슬롯(인바디·식단·인증샷·운동 일지) — 목록을 비우고 다시 그려 썸네일·미리보기·‘얼굴 노출 없음 확인’ 체크 DOM까지 제거
+      SLOT_KEYS.forEach(function (k) { slotMedia[k] = []; });
+      renderSlots();
+      // 7) 가림 편집기·미리보기 상태 — 편집 중이던 항목·브러시·되돌리기 기록을 비우고 진행 중이던 이미지 로드를 무효화
+      ed.token++;
+      ed.slotKey = null; ed.slotIndex = null; ed.tool = "blur"; ed.brushArmed = false; ed.history = [];
+      ed.drawing = false; ed.img = null; ed.base = null; ed.blurBase = null; ed.items = []; ed.autoItems = [];
+      ed.strokes = []; ed.live = null; ed.sel = -1; ed.zoom = 1; ed.inbodyDefault = null; ed.listRef = null;
+      closeMaskModal();
+      if (typeof mmStatus === "function") mmStatus("", "");
+      closePreview();
+      // 8) 파일 입력 값 — 다시 같은 파일을 골라도 인식되도록 비움(등록 화면의 일괄 업로드 + 슬롯별 업로드만)
+      const batchFile = document.getElementById("af-batch-file");
+      if (batchFile) batchFile.value = "";
+      Array.prototype.forEach.call(document.querySelectorAll("#upload-slots input[type=\"file\"]"), function (input) { input.value = ""; });
+    }
+
     document.getElementById("admin-form").addEventListener("submit", async function(e) {
       e.preventDefault();
+      hideSaveSuccess();   // 새 등록을 시작하면 이전 완료 안내는 내립니다(성공 시 다시 표시)
       const warn = document.getElementById("compliance-warn");
       const consentWarn = document.getElementById("consent-warn");
       // 1) 동의서 수령·확인 체크 (미체크 시 등록 차단)
@@ -2231,16 +2335,11 @@
         const res = await fetch(cfg.API_URL, { method: "POST", body: JSON.stringify(payload) });
         const json = await res.json();
         if (json.ok) {
-          alert("구글 시트 저장 및 전 지점 반영 완료! (ID: " + json.case_id + ")\n홈페이지 카드에는 핵심 요약이 먼저 보이고, 후기 원문은 '전체 후기 보기'를 눌러 펼쳐집니다.");
-          document.getElementById("af-headline").value = "";
-          document.getElementById("af-summary").value = "";
-          document.getElementById("af-review").value = "";
-          document.getElementById("af-review-text-in").value = "";
-          clearYoutubeField();
-          captureList.length = 0;
-          renderCaptures();
-          SLOT_KEYS.forEach(function (k) { slotMedia[k] = []; });
-          renderSlots();
+          // 성공(json.ok)일 때만 입력 폼 전체를 초기화합니다. 실패·오류 때는 else/catch로 가서 입력 내용을 그대로 둡니다.
+          resetRegistrationForm();
+          // 완료 안내는 초기화 이후에 띄우며, resetRegistrationForm()은 이 영역을 건드리지 않습니다.
+          showSaveSuccess(json.case_id || "");
+          alert("등록 완료되었습니다! (ID: " + json.case_id + ")\n구글 시트 저장 및 전 지점 반영 완료!\n홈페이지 카드에는 핵심 요약이 먼저 보이고, 후기 원문은 '전체 후기 보기'를 눌러 펼쳐집니다.");
         } else {
           alert("저장 실패: " + (json.error || ""));
         }
