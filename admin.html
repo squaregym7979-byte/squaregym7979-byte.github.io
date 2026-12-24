@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
+  <!-- PWA(홈 화면 추가·독립 실행 화면) — 2026-12-25, 정영록 님 요청 -->
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="후기관리" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./admin-manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./admin-apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./admin-icon-192.png" />
   <title>스퀘어짐 전 지점 통합 후기·자료 등록 관리자</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
@@ -34,6 +43,16 @@
       border: 2px solid rgba(255,255,255,.45); border-top-color: #FFFFFF; border-radius: 50%;
       animation: sg-spin .7s linear infinite; }
     @keyframes sg-spin { to { transform: rotate(360deg); } }
+    /* 4개 지점 공식 홈페이지 바로가기 버튼: PC 1줄 4개 · 모바일 2×2 */
+    .sg-branch-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+    .sg-branch-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      padding: 10px 8px; border: 1px solid #CBD5E1; border-radius: 12px; background: #F8FAFC; color: #0F172A;
+      font-family: inherit; font-size: 12.5px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none;
+      -webkit-tap-highlight-color: transparent; transition: background .15s ease, border-color .15s ease; }
+    .sg-branch-link:hover { background: #FFFFFF; border-color: #0F172A; }
+    .sg-branch-link:active { transform: translateY(1px); }
+    .sg-branch-link .sg-branch-sub { font-size: 10px; font-weight: 700; color: #64748B; white-space: nowrap; }
+    @media (max-width: 640px) { .sg-branch-links { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
   <script src="./config.js"></script>
 </head>
@@ -143,6 +162,26 @@
       </div>
       <div id="api-badge" class="text-[11px] font-bold px-3 py-1 rounded-full"></div>
     </div>
+
+    <!-- 4개 지점 공식 홈페이지 바로가기 (2026-12-25, 정영록 님 요청) -->
+    <nav class="sg-branch-links" aria-label="4개 지점 공식 홈페이지 바로가기">
+      <a href="https://squaregym7979-byte.github.io/dangsan/" target="_blank" rel="noopener noreferrer" class="sg-branch-link">
+        <span>🏠 스퀘어짐 당산점</span>
+        <span class="sg-branch-sub">공식 홈페이지 ↗</span>
+      </a>
+      <a href="https://squaregym7979-byte.github.io/yangcheon/" target="_blank" rel="noopener noreferrer" class="sg-branch-link">
+        <span>🏠 스퀘어짐 양천향교점</span>
+        <span class="sg-branch-sub">공식 홈페이지 ↗</span>
+      </a>
+      <a href="https://squaregym7979-byte.github.io/gajwa/" target="_blank" rel="noopener noreferrer" class="sg-branch-link">
+        <span>🏠 스퀘어짐 가좌점</span>
+        <span class="sg-branch-sub">공식 홈페이지 ↗</span>
+      </a>
+      <a href="https://squaregym7979-byte.github.io/jeungsan/" target="_blank" rel="noopener noreferrer" class="sg-branch-link">
+        <span>🏠 스퀘어짐 증산점</span>
+        <span class="sg-branch-sub">공식 홈페이지 ↗</span>
+      </a>
+    </nav>
 
     <!-- 지점별·트레이너별 등록 후기 현황판 (2026-12-15, 정영록 님 요청) -->
     <div class="rounded-2xl border-2 border-slate-300 bg-white p-4 space-y-3">
@@ -2690,6 +2729,17 @@
     };
     // 미리 모델을 준비해 두어 업로드 시 대기 시간을 줄입니다(실패해도 페이지 동작에는 영향 없음)
     getFaceDetector().catch(function () {});
+  </script>
+  <script>
+    // PWA: admin.html 전용 서비스 워커 등록 — scope를 admin.html로 좁혀 이 페이지만 제어합니다.
+    // (API 응답·회원 정보·사진·세션 데이터는 캐싱하지 않음 — admin-sw.js 참고, 2026-12-25 정영록 님 요청)
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./admin-sw.js", { scope: "./admin.html" }).catch(function (e) {
+          console.warn("[admin PWA] 서비스 워커 등록 실패:", e);
+        });
+      });
+    }
   </script>
 </body>
 </html>
