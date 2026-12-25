@@ -55,6 +55,10 @@
     @media (max-width: 640px) { .sg-branch-links { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     /* 등록 완료 안내: 폼을 초기화해도 화면 상단에 남아 보이도록 고정합니다 */
     #save-success { position: sticky; top: 8px; z-index: 45; }
+    /* 기본 접힘 박스(지점·트레이너별 현황·관리자 비밀번호): 헤더 한 줄 + 화살표/펼치기 버튼 */
+    .sg-fold-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; text-align: left; cursor: pointer; background: transparent; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    .sg-fold-head:active { opacity: .75; }
+    .sg-fold-arrow { flex-shrink: 0; font-size: 11px; font-weight: 800; color: #64748B; white-space: nowrap; }
     /* 모바일 잠금 화면: 숫자 키패드가 올라와도 비밀번호 입력 칸과 ‘잠금 해제’ 버튼이 한 화면에 보이도록 위쪽 정렬 (PC는 기존 중앙 정렬 유지) */
     @media (max-width: 640px) {
       #admin-lock { align-items: flex-start; padding-top: 32px; padding-bottom: 24px; overflow-y: auto; }
@@ -200,39 +204,45 @@
       </a>
     </nav>
 
-    <!-- 지점별·트레이너별 등록 후기 현황판 (2026-12-15, 정영록 님 요청) -->
-    <div class="rounded-2xl border-2 border-slate-300 bg-white p-4 space-y-3">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <div class="min-w-0">
-          <div class="text-xs font-extrabold text-slate-800">📊 지점·트레이너별 등록 후기 현황 (순위)</div>
-          <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">구글 시트에 등록된 후기를 지점별로 모아 트레이너별 건수를 많은 순으로 보여 줍니다(숨김 후기 포함).</p>
+    <!-- 지점별·트레이너별 등록 후기 현황판 (2026-12-15, 정영록 님 요청) — 2026-12-25 기본 접힘 -->
+    <div id="dash-box" class="rounded-2xl border-2 border-slate-300 bg-white p-4 space-y-3">
+      <button type="button" id="dash-toggle" class="sg-fold-head" aria-expanded="false" aria-controls="dash-body" onclick="sgToggleFold('dash')">
+        <span class="text-xs font-extrabold text-slate-800">📊 지점·트레이너별 등록 후기 현황 (순위)</span>
+        <span class="sg-fold-arrow" aria-hidden="true">▾ 펼치기</span>
+      </button>
+      <div id="dash-body" class="hidden space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <p class="text-[11px] text-slate-500 leading-relaxed">구글 시트에 등록된 후기를 지점별로 모아 트레이너별 건수를 많은 순으로 보여 줍니다(숨김 후기 포함).</p>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <span id="dash-total" class="text-[11px] font-extrabold text-slate-700"></span>
+            <button type="button" onclick="loadReviewList()" class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-extrabold">🔄 새로고침</button>
+          </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-          <span id="dash-total" class="text-[11px] font-extrabold text-slate-700"></span>
-          <button type="button" onclick="loadReviewList()" class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-extrabold">🔄 새로고침</button>
-        </div>
+        <div id="dash-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </div>
-      <div id="dash-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
     </div>
 
-    <!-- 관리자 비밀번호 변경 · 잠금 -->
-    <div class="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div class="text-xs font-extrabold text-slate-800">🔒 관리자 비밀번호</div>
-          <p class="text-[11px] text-slate-500 mt-0.5">비밀번호는 이 브라우저에 SHA-256 해시로만 저장되며, 기기·브라우저마다 따로 적용됩니다.</p>
+    <!-- 관리자 비밀번호 변경 · 잠금 — 2026-12-25 기본 접힘 -->
+    <div id="pw-box" class="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+      <button type="button" id="pw-toggle" class="sg-fold-head" aria-expanded="false" aria-controls="pw-body" onclick="sgToggleFold('pw')">
+        <span class="text-xs font-extrabold text-slate-800">🔒 관리자 비밀번호</span>
+        <span class="sg-fold-arrow" aria-hidden="true">▾ 펼치기</span>
+      </button>
+      <div id="pw-body" class="hidden space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[11px] text-slate-500">비밀번호는 이 브라우저에 SHA-256 해시로만 저장되며, 기기·브라우저마다 따로 적용됩니다.</p>
+          <button type="button" id="lock-now" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700">🔒 잠금 (로그아웃)</button>
         </div>
-        <button type="button" id="lock-now" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700">🔒 잠금 (로그아웃)</button>
-      </div>
-      <form id="pw-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-        <input id="pw-cur" type="password" autocomplete="current-password" placeholder="현재 비밀번호" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
-        <input id="pw-new" type="password" autocomplete="new-password" placeholder="새 비밀번호 (4자리 이상)" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
-        <input id="pw-new2" type="password" autocomplete="new-password" placeholder="새 비밀번호 확인" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
-        <button type="submit" class="rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold py-2">비밀번호 변경</button>
-      </form>
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" id="pw-reset" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-bold">초기 비밀번호(0000)로 되돌리기</button>
-        <span id="pw-msg" class="text-[11px] font-bold text-slate-600"></span>
+        <form id="pw-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <input id="pw-cur" type="password" autocomplete="current-password" placeholder="현재 비밀번호" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          <input id="pw-new" type="password" autocomplete="new-password" placeholder="새 비밀번호 (4자리 이상)" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          <input id="pw-new2" type="password" autocomplete="new-password" placeholder="새 비밀번호 확인" class="border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          <button type="submit" class="rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-extrabold py-2">비밀번호 변경</button>
+        </form>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="pw-reset" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-bold">초기 비밀번호(0000)로 되돌리기</button>
+          <span id="pw-msg" class="text-[11px] font-bold text-slate-600"></span>
+        </div>
       </div>
     </div>
 
@@ -410,6 +420,7 @@
       </div>
       <p id="rv-status" class="hidden text-[11px] font-bold leading-relaxed"></p>
       <div id="rv-list" class="space-y-2"></div>
+      <div id="rv-more-wrap" class="hidden"></div>
     </div>
   </div>
 
@@ -454,6 +465,7 @@
     function showLockScreen() {
       if (lockEl) { lockEl.classList.remove("hidden"); lockEl.classList.add("flex"); }
       if (appEl) appEl.style.display = "none";
+      lockInputSeq++;                 // 잠금 화면이 다시 뜨면 이전 입력의 자동 비교 결과를 무효화합니다.
       const f = document.getElementById("lock-pw");
       if (f) { f.value = ""; f.focus(); }
     }
@@ -483,14 +495,49 @@
       t.className = "text-[11px] font-bold " + (ok ? "text-emerald-600" : "text-red-600");
     }
 
-    document.getElementById("lock-form").addEventListener("submit", async function(e) {
-      e.preventDefault();
-      const pw = document.getElementById("lock-pw").value;
-      if (!pw) { lockMsg("비밀번호를 입력해 주세요."); return; }
-      if (!(await isValidPw(pw))) { lockMsg("비밀번호가 맞지 않습니다."); return; }
+    // 비밀번호가 일치하는 순간 바로 잠금을 풉니다(버튼 클릭·Enter 제출 경로와 공통).
+    //  · 이미 열려 있으면 중복 실행하지 않습니다.
+    let lockInputSeq = 0;
+    function lockIsUnlocked() { return !!(lockEl && lockEl.classList.contains("hidden")); }
+    function completeUnlock() {
+      if (lockIsUnlocked()) return false;
+      lockInputSeq++;                 // 진행 중인 자동 비교 결과를 무효화합니다.
+      const f = document.getElementById("lock-pw");
+      if (f) f.value = "";
       lockMsg("");
       setSessionUnlocked(true);
       showAdminScreen();
+      return true;
+    }
+
+    document.getElementById("lock-form").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      if (lockIsUnlocked()) return;
+      const pw = document.getElementById("lock-pw").value;
+      if (!pw) { lockMsg("비밀번호를 입력해 주세요."); return; }
+      const seq = ++lockInputSeq;
+      const ok = await isValidPw(pw);
+      if (seq !== lockInputSeq) return;      // 그 사이 새 입력·자동 해제가 있었으면 이 결과는 버립니다.
+      if (lockIsUnlocked()) return;
+      if (!ok) { lockMsg("비밀번호가 맞지 않습니다."); return; }
+      completeUnlock();
+    });
+
+    // 입력 중 자동 해제: 미일치 상태에서는 오류를 띄우지 않고, 저장된 해시와 일치하는 순간 바로 진입합니다.
+    //  · 빠른 연속 입력 시 이전 입력의 비동기 해시 결과가 늦게 도착해도(seq 불일치) 무시하고,
+    //    이미 해제됐으면 중복 해제하지 않습니다.
+    document.getElementById("lock-pw").addEventListener("input", async function() {
+      const seq = ++lockInputSeq;
+      const pw = this.value;
+      // 입력을 다시 하면 앞서 제출 시 띄운 오답 안내만 지웁니다(브라우저 미지원 안내는 그대로 유지).
+      const errEl = document.getElementById("lock-error");
+      if (errEl && !errEl.classList.contains("hidden") &&
+          /비밀번호가 맞지 않습니다|비밀번호를 입력해 주세요/.test(errEl.textContent || "")) lockMsg("");
+      if (!pw || lockIsUnlocked()) return;
+      const ok = await isValidPw(pw);
+      if (seq !== lockInputSeq) return;      // 더 최신 입력이 있으면 이전 결과는 버립니다.
+      if (!ok || lockIsUnlocked()) return;
+      completeUnlock();
     });
 
     document.getElementById("lock-now").addEventListener("click", function() {
@@ -2356,6 +2403,20 @@
     // ─────────────────────────────────────────────────────────────
     let rvAll = [];
     let rvOpen = {};                  // case_id → 편집 패널이 열려 있는지
+    let rvVisible = 3;                // 등록된 후기 관리 목록에 지금 보여 줄 개수 (기본 3개 · ‘더보기’로 3개씩 추가)
+    let rvLastFilterKey = null;       // 지점 필터 등이 바뀌면 다시 3개부터 보여 주기 위한 기준값
+    const RV_PAGE = 3;
+    // 기본 접힘 박스 토글 (지점·트레이너별 현황 · 관리자 비밀번호)
+    function sgToggleFold(key) {
+      const body = document.getElementById(key + "-body");
+      const btn = document.getElementById(key + "-toggle");
+      if (!body || !btn) return;
+      const willOpen = body.classList.contains("hidden");
+      body.classList.toggle("hidden", !willOpen);
+      btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      const arrow = btn.querySelector(".sg-fold-arrow");
+      if (arrow) arrow.textContent = willOpen ? "▴ 접기" : "▾ 펼치기";
+    }
     // 수정 패널의 사진 상태: case_id → { inbody|diet|photo|log: { keep: [등록된 사진 주소], add: [새로 올린 사진] } }
     let rvPhoto = {};
     const RV_BRANCH_LABEL = { dangsan: "당산점", yangcheon: "양천향교점", jeungsan: "증산점", gajwa: "가좌점" };
@@ -2500,15 +2561,43 @@
       renderDash();
       const box = document.getElementById("rv-list");
       if (!box) return;
+      const moreWrap = document.getElementById("rv-more-wrap");
       const sel = document.getElementById("rv-branch");
       const bc = sel ? sel.value : "";
       const list = rvAll.filter(function (r) { return !bc || r.branch_code === bc; });
+      // 지점 필터가 바뀌면 다시 3개부터 표시합니다.
+      if (rvLastFilterKey !== bc) { rvLastFilterKey = bc; rvVisible = RV_PAGE; }
       if (!list.length) {
+        rvVisible = RV_PAGE;
         box.innerHTML = '<p class="text-[11px] font-bold text-slate-500">' +
           (rvAll.length ? "선택한 지점에 등록된 후기가 없습니다." : "아직 불러온 후기가 없습니다. ‘🔄 목록 불러오기’를 눌러 주세요.") + '</p>';
+        if (moreWrap) { moreWrap.innerHTML = ""; moreWrap.classList.add("hidden"); }
         return;
       }
-      box.innerHTML = list.map(rvRowHtml).join("");
+      // 삭제·수정·새로고침으로 목록이 줄거나 늘어도 현재 보여 줄 개수가 목록과 어긋나지 않게 맞춥니다.
+      rvVisible = Math.max(RV_PAGE, Math.min(rvVisible, list.length));
+      box.innerHTML = list.slice(0, rvVisible).map(rvRowHtml).join("");
+      if (!moreWrap) return;
+      if (list.length <= RV_PAGE) {
+        moreWrap.innerHTML = "";
+        moreWrap.classList.add("hidden");
+        return;
+      }
+      const remain = list.length - rvVisible;
+      moreWrap.classList.remove("hidden");
+      moreWrap.innerHTML = remain > 0
+        ? '<button type="button" id="rv-more-btn" onclick="rvShowMore()" class="w-full px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[12px] font-extrabold text-slate-700">더보기 (' + Math.min(RV_PAGE, remain) + '개 더)</button>'
+        : '<button type="button" id="rv-more-btn" onclick="rvCollapse()" class="w-full px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[12px] font-extrabold text-slate-700">접기</button>';
+    }
+
+    function rvShowMore() {
+      rvVisible += RV_PAGE;
+      renderReviewAdmin();
+    }
+
+    function rvCollapse() {
+      rvVisible = RV_PAGE;
+      renderReviewAdmin();
     }
 
     function rvRowHtml(r) {
